@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#112530">
+  <meta name="description" content="Laboratorium virtual jangka sorong dan mikrometer sekrup untuk siswa SMK.">
+  <title>UkurLab 3D — Laboratorium Alat Ukur</title>
+  <link rel="icon" href="assets/icon.png" type="image/png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="UkurLab 3D, beranda">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span>UkurLab<span class="brand-accent"> 3D</span><small>Laboratorium alat ukur</small></span>
+    </a>
+    <nav class="mode-switch" aria-label="Mode pembelajaran">
+      <button class="mode active" data-mode="learn" aria-pressed="true">Belajar</button>
+      <button class="mode" data-mode="quiz" aria-pressed="false">Latihan</button>
+    </nav>
+    <div class="header-actions">
+      <button class="header-btn" id="helpBtn" title="Panduan penggunaan"><span class="help-icon" aria-hidden="true">?</span><span class="header-label">Panduan</span></button>
+      <button class="header-btn fullscreen-btn" id="fullscreenBtn" title="Layar penuh" aria-label="Layar penuh" aria-pressed="false"><span class="fullscreen-icon" aria-hidden="true"></span><span class="header-label" id="fullscreenLabel">Layar penuh</span></button>
+    </div>
+  </header>
+  <main class="app">
+    <div class="intro-row">
+      <div><h1>Simulasi alat ukur</h1><p>Praktik mengukur dan membaca skala secara mandiri.</p></div>
+      <div class="tool-switch" role="group" aria-label="Pilih alat ukur">
+        <button class="tool-btn active" data-tool="caliper" aria-pressed="true"><span class="tool-glyph caliper-glyph" aria-hidden="true"></span>Jangka sorong</button>
+        <button class="tool-btn" data-tool="micrometer" aria-pressed="false"><span class="tool-glyph micro-glyph" aria-hidden="true"></span>Mikrometer</button>
+      </div>
+    </div>
+    <div class="workspace">
+      <div class="visual-column">
+        <section class="stage" aria-label="Simulator tiga dimensi">
+          <div class="stage-top">
+            <div><span class="eyebrow"><i class="status-dot"></i> SIMULATOR 3D</span><h2 id="stageTitle">Jangka sorong</h2><p id="stageSubtitle">0–150 mm · Nonius 0,05 mm</p></div>
+            <div class="stage-top-right">
+              <span class="mode-badge" id="stageMode">Mode belajar</span>
+              <div class="stage-reading" id="stageReading"><strong id="stageValue">24,35</strong> <span>mm</span></div>
+            </div>
+          </div>
+          <div id="scene" class="scene" tabindex="0" aria-label="Model alat ukur tiga dimensi. Gunakan kontrol di bawah atau panel pengaturan untuk mengatur alat.">
+            <div id="webglMessage" class="webgl-message" hidden>Model 3D tidak tersedia pada perangkat ini. Simulasi skala dan latihan tetap bisa digunakan.</div>
+            <div id="loadingScene" class="loading-scene">Memuat model 3D…</div>
+          </div>
+          <div class="stage-mobile-adjust" id="mobileAdjust">
+            <button id="mobileMinus" aria-label="Kurangi satu resolusi">− <span id="mobileMinusValue">0,05</span></button>
+            <span>Atur halus</span>
+            <button id="mobilePlus" aria-label="Tambah satu resolusi">+ <span id="mobilePlusValue">0,05</span></button>
+          </div>
+          <div class="stage-bottom">
+            <div class="view-controls" aria-label="Kontrol tampilan">
+              <button class="view-btn selected" id="moveBtn" aria-pressed="true" title="Geser atau putar alat ukur"><span class="view-symbol" aria-hidden="true">↔</span>Atur alat</button>
+              <button class="view-btn" id="orbitBtn" aria-pressed="false" title="Putar sudut pandang"><span class="view-symbol" aria-hidden="true">⟳</span>Putar 3D</button>
+              <button class="view-btn" id="frontBtn" title="Kembali ke tampak depan">Tampak depan</button>
+            </div>
+            <div class="zoom-controls"><button class="icon-btn" id="zoomOut" aria-label="Perkecil tampilan" title="Perkecil">−</button><button class="icon-btn" id="zoomIn" aria-label="Perbesar tampilan" title="Perbesar">+</button></div>
+          </div>
+          <div class="stage-hint" id="stageHint">Geser bagian rahang gerak pada model atau gunakan pengatur di sebelah.</div>
+        </section>
+        <section class="card scale-card">
+          <div class="section-head">
+            <div><h2>Pembesaran skala</h2><p id="scaleSubtitle">Baca skala utama dan skala nonius.</p></div>
+            <button class="outline-btn small" id="scaleZoomBtn" aria-pressed="false">Perbesar</button>
+          </div>
+          <div class="scale-scroll" id="scaleScroll" tabindex="0" aria-label="Gambar skala ukur, dapat digeser ke samping">
+            <canvas id="scaleCanvas" role="img" aria-label="Pembesaran skala alat ukur"></canvas>
+          </div>
+          <div class="scale-legend" id="scaleLegend"><span><i class="legend-dot main-dot"></i>Skala utama</span><span><i class="legend-dot vernier-dot"></i>Skala nonius</span><span id="matchLegend"><i class="legend-dot match-dot"></i>Garis berimpit</span></div>
+          <p class="mobile-scroll-hint">Geser pembesaran skala ke kiri/kanan untuk melihat semua garis.</p>
+        </section>
+      </div>
+      <aside class="control-column">
+        <section class="card control-card">
+          <div class="section-head"><h2>Pengaturan alat</h2><button class="text-btn" id="resetBtn" title="Atur ulang alat">Reset</button></div>
+          <div class="field"><label for="precisionSelect">Ketelitian / resolusi</label><select id="precisionSelect"></select></div>
+          <div class="field" id="partField"><label for="partSelect">Benda ukur</label><select id="partSelect"><option value="none">Tanpa benda ukur</option><option value="block">Balok logam</option><option value="cylinder">Poros silinder</option><option value="plate">Pelat logam</option></select></div>
+          <div id="learnControls">
+            <div class="reading-display"><span id="measureLabel">Bukaan rahang</span><div class="measurement-value"><strong id="measurement">24,35</strong><span>mm</span></div><div id="contactStatus" class="reading-status">Ukur jarak antara kedua rahang</div></div>
+            <label class="range-label" for="rangeInput" id="rangeLabel">Geser rahang</label>
+            <input id="rangeInput" class="range" type="range" min="0" max="150" value="24.35" step="0.05">
+            <div class="range-ends"><span>0 mm</span><span id="rangeMax">150 mm</span></div>
+            <div class="adjust-label">Pengaturan halus</div>
+            <div class="step-controls">
+              <button class="step-btn coarse" id="minusCoarse">−1</button><button class="step-btn fine" id="minusFine">−0,05</button><button class="step-btn fine" id="plusFine">+0,05</button><button class="step-btn coarse" id="plusCoarse">+1</button>
+            </div>
+            <button class="primary-btn full" id="measurePartBtn" hidden>Rapatkan ke benda</button>
+          </div>
+          <div id="quizControls" hidden>
+            <div class="quiz-intro"><span class="eyebrow dark">SOAL <span id="questionNumber">1</span></span><h3>Berapakah hasil pengukuran?</h3><p>Amati garis pada skala yang ditampilkan, lalu masukkan jawaban dalam mm.</p></div>
+            <form id="answerForm">
+              <label for="answerInput">Jawaban kamu</label>
+              <div class="answer-box"><input id="answerInput" type="text" inputmode="decimal" placeholder="Contoh: 12,35" autocomplete="off" required><span>mm</span></div>
+              <button class="primary-btn full" id="checkBtn" type="submit">Periksa jawaban</button>
+            </form>
+            <div id="feedback" class="feedback" aria-live="polite" hidden></div>
+            <button class="outline-btn full" id="nextBtn" type="button">Soal berikutnya <span aria-hidden="true">→</span></button>
+            <div class="stats"><div><strong id="correctCount">0</strong><span>Benar</span></div><div><strong id="attemptCount">0</strong><span>Dijawab</span></div><div><strong id="accuracy">—</strong><span>Akurasi</span></div></div>
+          </div>
+        </section>
+        <section class="card reading-card" id="readingCard">
+          <div class="section-head"><h2>Cara membaca</h2></div>
+          <div id="readingSteps" class="reading-steps"></div>
+          <div id="formula" class="formula"></div>
+        </section>
+        <section class="card guide-card">
+          <h2>Kenali alat</h2><p id="toolDescription"></p>
+          <button class="text-btn guide-link" id="partsBtn">Lihat fungsi bagian alat <span aria-hidden="true">→</span></button>
+        </section>
+      </aside>
+    </div>
+    <footer>UkurLab 3D · Media pembelajaran alat ukur untuk siswa SMK</footer>
+  </main>
+  <dialog id="helpDialog" class="modal">
+    <div class="modal-head"><h2 id="dialogTitle">Panduan penggunaan</h2><button class="close-btn" id="closeDialog" aria-label="Tutup panduan">×</button></div>
+    <div id="dialogContent" class="modal-body"></div>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
