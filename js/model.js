@@ -1,5 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { mm, partSize } from './measurement.js';
+import { mm, partSize, DIAL_CONFIG } from './measurement.js';
+import { drawDialFace,drawAnalogFace,drawDigitalFace } from './faces.js';
+import { defaultSetup,evaluateMeter,DEFAULT_SCENARIOS,isMeter } from './meter.js';
 
 const metal = new THREE.MeshStandardMaterial({color:0xb9c8cc,metalness:.66,roughness:.27});
 const chrome = new THREE.MeshStandardMaterial({color:0xd5e1e2,metalness:.78,roughness:.2});
@@ -125,7 +127,97 @@ function microModel(res) {
   for(let i=0;i<36;i++){const a=i*TAU/36;const m=box(4.8,.3,.4,chrome,56.5,Math.sin(a)*6.45,Math.cos(a)*6.45,drum);m.rotation.x=-a;}
   return {root,moving,center:new THREE.Vector3(28,-10,0),width:126,height:68,setValue(v){moving.position.x=mm(v);drum.rotation.x=(v%500)/500*TAU;}};
 }
-export function createInstrumentModel(tool,resolution){return tool==='caliper'?caliperModel(resolution):microModel(resolution);}
+function frontCylinder(radius,depth,mat,x,y,z,parent){
+  const o=mesh(new THREE.CylinderGeometry(radius,radius,depth,72),mat,x,y,z,parent);o.rotation.x=Math.PI/2;return o;
+}
+function dynamicTexture(w,h){
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=8;
+  return {c,ctx:c.getContext('2d'),texture};
+}
+function dialModel(res){
+  const root=new THREE.Group(),moving=new THREE.Group();root.add(moving);
+  frontCylinder(29,9,darkMetal,0,13,0,root);frontCylinder(31.1,4,chrome,0,13,5,root);
+  for(let i=0;i<64;i++){const a=i*TAU/64;const m=box(.8,1.4,3.7,darkMetal,31*Math.cos(a),13+31*Math.sin(a),5,root);m.rotation.z=a;}
+  const face=dynamicTexture(1024,1024);labelPlane(root,60.5,60.5,0,13,7.2,face.texture);
+  // Stem, plunger and ball contact. Rising plunger corresponds to positive displacement.
+  mesh(new THREE.CylinderGeometry(5,5,17,48),chrome,0,-22,0,root);
+  mesh(new THREE.CylinderGeometry(2,2,19,32),chrome,0,-37,0,moving);
+  mesh(new THREE.SphereGeometry(2.5,24,16),chrome,0,-48,0,moving);
+  mesh(new THREE.CylinderGeometry(3,3,12,32),darkMetal,0,49,0,root);
+  // Magnetic stand and reference surface behind the indicator.
+  box(75,6,34,black,3,-69,-7,root);
+  mesh(new THREE.CylinderGeometry(3.7,3.7,100,36),metal,-35,-3,-10,root);
+  cylX(3,35,darkMetal,-17.5,31,-9,root);
+  const shaft=new THREE.Group();root.add(shaft);shaft.position.set(0,-58.5,0);
+  cylX(8,31,specimenMaterial,0,0,0,shaft);
+  // A stripe on the shaft makes rotation visible in the front view.
+  box(22,.55,1.1,black,0,7.85,0,shaft);
+  box(22,.7,1.1,chrome,0,0,7.85,shaft);
+  return {root,moving,center:new THREE.Vector3(-3,-9,0),width:92,height:137,setValue(v){
+    moving.position.y=mm(v);shaft.position.y=-58.5+mm(v);drawDialFace(face.ctx,1024,1024,v,res,false);face.texture.needsUpdate=true;
+  },setAngle(degrees){shaft.rotation.x=degrees*Math.PI/180;}};
+}
+const rubber=new THREE.MeshStandardMaterial({color:0x293c40,roughness:.83,metalness:.08});
+const yellow=new THREE.MeshStandardMaterial({color:0xd6a72e,roughness:.55,metalness:.12});
+const redRubber=new THREE.MeshStandardMaterial({color:0xac252b,roughness:.6});
+function roundedBody(w,h,depth,r,mat,parent){
+  const a=-w/2,b=-h/2,s=new THREE.Shape();
+  s.moveTo(a+r,b);s.lineTo(a+w-r,b);s.quadraticCurveTo(a+w,b,a+w,b+r);s.lineTo(a+w,b+h-r);s.quadraticCurveTo(a+w,b+h,a+w-r,b+h);s.lineTo(a+r,b+h);s.quadraticCurveTo(a,b+h,a,b+h-r);s.lineTo(a,b+r);s.quadraticCurveTo(a,b,a+r,b);s.closePath();
+  const g=new THREE.ExtrudeGeometry(s,{depth,bevelEnabled:true,bevelSize:1.2,bevelThickness:1.2,bevelSegments:3,curveSegments:12});g.translate(0,0,-depth/2);return mesh(g,mat,0,0,0,parent);
+}
+function meterModel(tool){
+  const root=new THREE.Group(),moving=new THREE.Group();root.add(moving);const digital=tool==='digital';
+  const casing=roundedBody(78,129,11,8,digital?yellow:darkMetal,root);
+  const front=roundedBody(71,121,3.5,6,rubber,root);front.position.z=5.7;
+  const face=dynamicTexture(1024,digital?430:604);
+  const screenHeight=digital?29:42;
+  labelPlane(root,66,screenHeight,0,digital?35:33,8.9,face.texture);
+  box(67,1.2,1,metal,0,digital?19:10.5,8.6,root);
+  // Rotary selector and labelled function positions.
+  const ring=canvasTexture(512,512,(c,w,h)=>{
+    c.clearRect(0,0,w,h);c.strokeStyle='#d3ddda';c.lineWidth=3;c.beginPath();c.arc(w/2,h/2,w*.30,0,TAU);c.stroke();
+    const labels=digital?['V DC','V AC','mA','Ω','BEEP']:['V DC','V AC','mA','Ω'];
+    c.font='bold 29px sans-serif';c.fillStyle='#e2e9e7';c.textAlign='center';c.textBaseline='middle';
+    labels.forEach((str,i)=>{const a=-Math.PI/2+i*TAU/labels.length;c.fillText(str,w/2+Math.cos(a)*w*.41,h/2+Math.sin(a)*w*.41);});
+  });
+  labelPlane(root,65,55,0,-14,8.68,ring);
+  const knob=new THREE.Group();knob.position.set(0,-14,10);root.add(knob);
+  frontCylinder(14,5,darkMetal,0,0,0,knob);
+  for(let i=0;i<32;i++){const a=i*TAU/32;const m=box(.74,1.5,4.9,rubber,14*Math.cos(a),14*Math.sin(a),0,knob);m.rotation.z=a;}
+  box(3,10,2,chrome,0,7,3.4,knob);
+  const jackLabels=canvasTexture(700,100,(c,w,h)=>{c.fillStyle='#f4f7f4';c.font='bold 44px sans-serif';c.textAlign='center';['mA','COM','VΩ'].forEach((a,i)=>c.fillText(a,w*(i+.5)/3,66));});
+  labelPlane(root,66,8,0,-40,8.7,jackLabels);
+  [-22,0,22].forEach((x,i)=>{frontCylinder(6,2,i===1?black:redRubber,x,-52,8.8,root);frontCylinder(3.4,2.5,black,x,-52,10.1,root);});
+  // Probe leads follow the selected terminal; tips are illustrative virtual accessories.
+  const cableGroups=new THREE.Group();root.add(cableGroups);
+  function buildLeads(setup){
+    for(const obj of [...cableGroups.children]){obj.geometry?.dispose();cableGroups.remove(obj);}
+    const wire=(x,tipX,mat)=>{
+      const curve=new THREE.CatmullRomCurve3([new THREE.Vector3(x,-52,12),new THREE.Vector3(x,-72,10),new THREE.Vector3(tipX,-72,7),new THREE.Vector3(tipX,-20,6)]);
+      mesh(new THREE.TubeGeometry(curve,36,1.15,8,false),mat,0,0,0,cableGroups);
+      mesh(new THREE.CylinderGeometry(3.2,3.7,27,24),mat,tipX,-5,6,cableGroups);
+      mesh(new THREE.CylinderGeometry(.7,1.35,12,20),chrome,tipX,14,6,cableGroups);
+    };
+    wire(0,-51,black);wire(setup.jack==='ma'?-22:22,51,redRubber);
+  }
+  let leadJack=null;
+  const model={root,moving,center:new THREE.Vector3(0,-7,0),width:120,height:151,setValue(){},setMeter(result,setup){
+    if(digital)drawDigitalFace(face.ctx,face.c.width,face.c.height,result,setup);else drawAnalogFace(face.ctx,face.c.width,face.c.height,result,setup);
+    face.texture.needsUpdate=true;
+    const list=digital?['vdc','vac','idc','ohm','continuity']:['vdc','vac','idc','ohm'];
+    knob.rotation.z=-Math.max(0,list.indexOf(setup.fn))*TAU/list.length;
+    if(leadJack!==setup.jack){buildLeads(setup);leadJack=setup.jack;}
+  }};
+  const setup=defaultSetup(tool);model.setMeter(evaluateMeter(tool,DEFAULT_SCENARIOS.vdc,setup),setup);return model;
+}
+export function createInstrumentModel(tool,resolution){
+  if(tool==='caliper')return caliperModel(resolution);
+  if(tool==='micrometer')return microModel(resolution);
+  if(tool==='dial')return dialModel(resolution);
+  if(isMeter(tool))return meterModel(tool);
+  throw new Error('Alat ukur tidak dikenal');
+}
 function disposeGroup(group) {
   if (!group) return;
   group.traverse(o=>{if(o.isMesh){o.geometry?.dispose();const m=o.material;if(m&&m.map){m.map.dispose();m.dispose();}}});
@@ -155,20 +247,23 @@ export class InstrumentView {
   setTool(tool,resolution) {
     if(this.model){this.scene.remove(this.model.root);disposeGroup(this.model.root);}
     this.tool=tool;this.resolution=resolution;this.model=createInstrumentModel(tool,resolution);this.scene.add(this.model.root);this.specimen=null;this.part=null;
-    this.front();this.setValue(this.value);
+    this.front();this.setValue(0);
   }
-  setPart(part) {
-    if(this.part===part)return;
+  setPart(part,overrideSize=null) {
+    if(!this.model||!['caliper','micrometer'].includes(this.tool))return;
+    if(this.part===part&&this.partSizeOverride===overrideSize)return;
     if(this.specimen){this.model.root.remove(this.specimen);this.specimen.geometry.dispose();this.specimen=null;}
-    this.part=part;
+    this.part=part;this.partSizeOverride=overrideSize;
     if(part!=='none'){
-      const s=mm(partSize(part,this.tool,this.resolution));const cal=this.tool==='caliper';const y=cal?-22:0;
+      const s=mm(overrideSize??partSize(part,this.tool,this.resolution));const cal=this.tool==='caliper';const y=cal?-22:0;
       if(part==='cylinder'){this.specimen=mesh(new THREE.CylinderGeometry(s/2,s/2,cal?8:4,48),specimenMaterial,s/2,y,0,this.model.root);this.specimen.rotation.x=Math.PI/2;}
       else {this.specimen=box(s,part==='plate'?(cal?20:12):(cal?Math.min(21,Math.max(9,s*.65)):Math.min(12,Math.max(5,s*.7))),cal?8:5,specimenMaterial,s/2,y,0,this.model.root);}
     }
     this.render();
   }
   setValue(value){this.value=value;if(this.model){this.model.setValue(value);this.render();}}
+  setMeter(result,setup){this.model?.setMeter?.(result,setup);this.render();}
+  setAngle(angle){this.model?.setAngle?.(angle);this.render();}
   front(){this.azimuth=0;this.elevation=.045;this.zoom=1;this.resize();}
   setMode(mode){this.mode=mode;this.host.classList.toggle('orbit',mode==='orbit');}
   changeZoom(factor){this.zoom=THREE.MathUtils.clamp(this.zoom*factor,.7,4);this.resize();}
@@ -197,7 +292,7 @@ export class InstrumentView {
       if(this.pointers.size===2){const [a,b]=this.pointers.values();const dist=Math.hypot(a.x-b.x,a.y-b.y);if(this.lastDistance>0)this.changeZoom(dist/this.lastDistance);this.lastDistance=dist;return;}
       if(this.pinched)return;
       if(this.mode==='orbit'){this.azimuth-=dx*.009;this.elevation=THREE.MathUtils.clamp(this.elevation+dy*.008,-1.15,1.15);this.render();}
-      else if(this.mode==='move'){const delta=dx*this.viewWidth/Math.max(h.clientWidth,1)*1000;this.dragStartValue+=delta;this.onDrag(this.dragStartValue);}
+      else if(this.mode==='move'){const delta=this.tool==='dial'?-dy*this.viewWidth/Math.max(h.clientWidth,1)*1000:dx*this.viewWidth/Math.max(h.clientWidth,1)*1000;this.dragStartValue+=delta;this.onDrag(this.dragStartValue);}
     });
     const end=e=>{this.pointers.delete(e.pointerId);if(!this.pointers.size){this.pinched=false;h.classList.remove('dragging');}};
     h.addEventListener('pointerup',end);h.addEventListener('pointercancel',end);h.addEventListener('lostpointercapture',end);

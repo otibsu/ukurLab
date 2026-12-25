@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {TOOLS,readCaliper,readMicrometer,quantize,format,parseAnswer,randomReading,partSize} from '../js/measurement.js';
+import {TOOLS,readCaliper,readMicrometer,quantize,format,parseAnswer,randomReading,partSize,capacityFor} from '../js/measurement.js';
 test('Reading decomposition for every caliper graduation and capacity',()=>{
   for(const res of TOOLS.caliper.resolutions)for(let v=0;v<=150000;v+=res){
     const r=readCaliper(v,res);assert.equal(r.main+r.index*res,v);assert.ok(r.index>=0&&r.index<r.divisions);
@@ -20,7 +20,8 @@ test('Examples, endpoints and constraints',()=>{
   for(const bad of ['12,34,5','abc','2e3','-4','1.2345','Infinity',''])assert.equal(parseAnswer(bad),null);
 });
 test('Random quiz values never leave the allowed resolvable interval',()=>{
-  for(const [tool,{resolutions,capacity}] of Object.entries(TOOLS))for(const res of resolutions){
+  for(const [tool,{resolutions}] of Object.entries(TOOLS))for(const res of resolutions||[]){
+    const capacity=capacityFor(tool,res);
     let prev=0;
     for(let i=0;i<1000;i++){const v=randomReading(tool,res,prev);assert.ok(v>0&&v<capacity);assert.equal(v%res,0);assert.notEqual(v,prev);prev=v;}
   }

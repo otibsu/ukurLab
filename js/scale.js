@@ -1,4 +1,5 @@
 import {mm,readCaliper,readMicrometer} from './measurement.js';
+import {drawDialFace,drawAnalogFace,drawDigitalFace} from './faces.js';
 const C={ink:'#30464d',muted:'#667a80',accent:'#087c72',line:'#a8b7ba',background:'#edf2f2'};
 function line(c,x1,y1,x2,y2,color=C.ink,width=1){c.beginPath();c.strokeStyle=color;c.lineWidth=width;c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();}
 function label(c,text,x,y,size=11,color=C.ink,align='center',bold=false){c.fillStyle=color;c.textAlign=align;c.textBaseline='middle';c.font=(bold?'700 ':'500 ')+size+'px system-ui, sans-serif';c.fillText(text,x,y);}
@@ -78,16 +79,25 @@ export class ScaleView {
     this.canvas=canvas;this.scroll=scroll;this.zoom=false;
     this.resizeObserver=new ResizeObserver(()=>this.draw());this.resizeObserver.observe(scroll);
   }
-  set(tool,res,value,show){this.tool=tool;this.res=res;this.value=value;this.show=show;this.draw();}
+  set(tool,res,value,show,extra={}){this.tool=tool;this.res=res;this.value=value;this.show=show;this.extra=extra;this.draw();}
   setZoom(zoom){this.zoom=zoom;this.draw();}
   draw(){
-    if(!this.tool)return;const base=this.tool==='caliper'?(this.res===20?660:this.res===50?520:420):475;
-    const width=Math.max(base,this.scroll.clientWidth)*(this.zoom?1.65:1),height=this.tool==='micrometer'?(this.res===1?298:150):155;
+    if(!this.tool)return;
+    const portrait=['dial','analog','digital'].includes(this.tool);
+    const base=this.tool==='caliper'?(this.res===20?660:this.res===50?520:420):this.tool==='micrometer'?475:285;
+    const available=Math.max(base,this.scroll.clientWidth);
+    const baseWidth=portrait?Math.min(680,available):available;
+    const width=baseWidth*(this.zoom?1.55:1);
+    const height=this.tool==='dial'?Math.min(width,460*(this.zoom?1.55:1)):this.tool==='analog'?width*.59:this.tool==='digital'?width*.42:this.tool==='micrometer'?(this.res===1?298:150):155;
     const dpr=Math.min(window.devicePixelRatio||1,2.5);
     this.canvas.style.width=width+'px';this.canvas.style.height=height+'px';
     const pw=Math.round(width*dpr),ph=Math.round(height*dpr);if(this.canvas.width!==pw||this.canvas.height!==ph){this.canvas.width=pw;this.canvas.height=ph;}
     const ctx=this.canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
-    if(this.tool==='caliper')caliper(ctx,width,height,this.value,this.res,this.show);else micro(ctx,width,height,this.value,this.res,this.show);
-    this.canvas.setAttribute('aria-label',this.tool==='caliper'?'Pembesaran skala utama dan skala nonius jangka sorong':'Pembesaran skala utama, putar'+(this.res===1?', serta nonius':'')+' mikrometer');
+    if(this.tool==='caliper')caliper(ctx,width,height,this.value,this.res,this.show);
+    else if(this.tool==='micrometer')micro(ctx,width,height,this.value,this.res,this.show);
+    else if(this.tool==='dial')drawDialFace(ctx,width,height,this.value,this.res,this.show);
+    else if(this.tool==='analog')drawAnalogFace(ctx,width,height,this.extra.result,this.extra.setup);
+    else drawDigitalFace(ctx,width,height,this.extra.result,this.extra.setup);
+    this.canvas.setAttribute('aria-label',this.tool==='caliper'?'Pembesaran skala utama dan nonius':this.tool==='micrometer'?'Pembesaran skala utama dan putar':this.tool==='dial'?'Pembesaran dial indikator dan penghitung putaran':'Pembesaran skala multimeter');
   }
 }

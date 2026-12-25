@@ -1,8 +1,13 @@
-# Validasi v1.0.0
+# Validasi v2.0.0
 
-- Seluruh pembacaan jangka sorong (0–150 mm) dan mikrometer (0–25 mm) diuji pada kelima resolusi. Keempat kelompok tes otomatis lulus.
-- Pembuatan geometri Three.js untuk kelima konfigurasi berhasil diuji dengan Canvas yang dirender di Node; translasi rahang/spindle diperiksa.
-- Diagram pembesaran skala untuk kelima konfigurasi berhasil dirender. Diagram 0,02 dan 0,001 mm ditinjau secara visual.
-- Alur perubahan alat/resolusi, pengaturan halus, pengukuran benda, pergantian mode, pengecekan jawaban, soal berikutnya, reset, zoom skala dan panduan diuji menggunakan DOM tiruan (tanpa WebGL).
-- Semua modul JavaScript lolos pemeriksaan sintaks; tautan file lokal dan ID kontrol diperiksa.
-- Catatan: pengujian browser/WebGL aktual lintas perangkat belum dilakukan karena executable Chromium tidak tersedia di lingkungan pengembangan. Lakukan pengujian di Chrome/Edge desktop dan browser HP setelah GitHub Pages aktif.
+10 kelompok tes otomatis lulus:
+- Seluruh graduasi valid dari 3 resolusi jangka sorong, 2 mikrometer, dan 3 dial indikator.
+- Batas kapasitas, format teks, jawaban, koreksi nol, toleransi, dan posisi runout.
+- Skala analog linear dan nonlinear Ω; digital 1999 count, pembulatan, AC RMS, DC bertanda, arus dengan hukum Ohm, kontinuitas, serta OL.
+- Validasi konfigurasi terminal, fungsi, seri/paralel, catu, polaritas DC, dan kalibrasi 0 Ω.
+- 12.000 tugas multimeter acak diuji dan dapat diselesaikan dengan pengaturan yang direkomendasikan.
+
+Konstruksi geometri Three.js berhasil pada semua 10 konfigurasi (8 mekanik, 2 meter). Diagram pembesaran dirender melalui Canvas; skala dial, analog Ω, dan layar DMM diperiksa visual.
+Alur pemilihan alat, resolusi, kontak benda, menu hamburger, referensi nol, runout, perubahan mode, pemeriksaan jawaban, pergantian meter, kalibrasi Ω, blokir catu, kontinuitas, OL, validasi wiring, skala tampil/sembunyi, dan panduan lulus pengujian logika dengan DOM tiruan.
+
+Seluruh ID kontrol dan sintaks modul diperiksa. Executable browser Chromium tidak tersedia di lingkungan pengembangan ini, sehingga rendering WebGL dan uji visual responsif lintas perangkat secara langsung belum dapat diklaim. Uji ulang di browser desktop dan HP setelah GitHub Pages aktif.

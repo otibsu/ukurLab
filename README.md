@@ -1,41 +1,56 @@
-# UkurLab 3D v1.0.0
+# UkurLab 3D v2.0.0 — ruang praktik alat ukur
 
-Laboratorium virtual berbasis web untuk belajar membaca jangka sorong dan mikrometer sekrup. Antarmuka bahasa Indonesia, ditujukan untuk siswa SMK.
+Simulator pendidikan untuk siswa SMK (TKR/TKRO, TP/TPm, TEI), dengan antarmuka bahasa Indonesia, Three.js, pembesaran skala, dan pembelajaran dari dasar sampai studi kasus kerja.
 
-## Jalankan / unggah ke GitHub Pages
+## Memasang update dari v1.0.0 (ZIP patch)
 
-1. Ekstrak ZIP. Buka folder `UkurLab-3D`.
-2. Buat repository GitHub baru (misalnya `ukurlab-3d`). Upload **seluruh isi** folder tersebut sehingga `index.html` berada di root repository, bukan di dalam folder tambahan.
-3. Pada repository, buka **Settings → Pages**, pilih **Deploy from a branch**, pilih `main` dan `/(root)`, klik Save.
-4. Setelah proses deployment selesai, buka URL yang diberikan pada GitHub Pages (biasanya `https://USERNAME.github.io/ukurlab-3d/`).
+1. Ekstrak ZIP patch. Salin **isi di dalam folder UkurLab-3D** ke root repository GitHub yang sudah berisi v1.0.0.
+2. Ganti file lama dengan nama sama, tambahkan file baru, dan pertahankan `vendor/`, `assets/`, `.nojekyll` serta file lain yang tidak ikut patch. Jangan hapus proyek lama.
+3. Commit/push ke branch GitHub Pages yang sama. Tunggu deployment, lalu refresh halaman; gunakan Ctrl+F5 jika browser memuat cache lama.
+4. Jika belum memiliki versi 1.0.0, ekstrak sumber lengkap versi 1 dahulu, lalu timpa dengan patch ini.
+5. Tidak ada migrasi database, API key, npm install, atau build. Statistik lama `ukurlab.stats.v1` dibaca dan dipertahankan; statistik per alat dan level ditambahkan dengan kunci `ukurlab.stats.v2`.
 
-Tidak memerlukan database, API key, npm install, build, atau layanan hosting tambahan. Three.js r180 disertakan lokal di `vendor/` beserta lisensi MIT. Semua path relatif, cocok untuk project Pages. Browser perlu mendukung WebGL 2 untuk model 3D. Jika tidak, diagram skala dan latihan tetap berfungsi.
+Untuk menjalankan lokal setelah patch, gunakan `python3 -m http.server 8080` atau Live Server dari root, lalu buka `http://localhost:8080`. Browser memerlukan WebGL 2 untuk model 3D; diagram skala dan latihan tetap tersedia jika WebGL tidak didukung. Jangan buka dengan `file://`.
 
-Untuk uji lokal, gunakan Live Server atau jalankan dari direktori ini:
-```sh
-python3 -m http.server 8080
-```
-Buka `http://localhost:8080`. Jangan membuka file dengan `file://` karena browser dapat memblokir modul JavaScript.
+## Navigasi
 
-## Fitur
+- Menu hamburger: lima alat (termasuk AVO analog dan DMM), mode Belajar/Latihan, tingkat kompetensi, resolusi, benda/rangkaian, dan pengaturan.
+- Ruang praktik: model besar, slider atau pengaturan halus, rotasi/zoom/tampak depan. Tombol Skala dapat menyembunyikan diagram pembesaran; tombol Layar penuh mendukung layar penuh browser dengan mode fokus cadangan.
+- Dasar: panduan membaca skala dan perhitungan langkah demi langkah.
+- Terampil: benda ukur dan soal pembacaan skala, pengaturan rangkaian virtual.
+- Mahir: koreksi kesalahan nol, inspeksi toleransi, total indicator reading/runout poros, dan evaluasi kelistrikan dengan pemilihan fungsi, batas ukur, probe, topologi, catu, dan keputusan kondisi.
 
-- Jangka sorong metrik 0–150 mm: resolusi 0,1; 0,05; 0,02 mm (nonius 10, 20, 50 divisi).
-- Mikrometer luar 0–25 mm: resolusi 0,01 mm (50 divisi/0,5 mm per putaran) dan 0,001 mm dengan nonius.
-- Model tiga dimensi, gerakan rahang/spindle, putaran thimble, rotasi pandangan, zoom, pinch, dan tampak depan.
-- Pembesaran skala yang mengikuti mekanisme, termasuk pandangan nonius mikrometer yang dibentangkan.
-- Mode belajar, pilihan benda ukur, tombol resolusi dan slider, rumus serta garis berimpit.
-- Mode latihan acak, pembacaan terkunci, jawaban disembunyikan sebelum diperiksa, umpan balik, dan statistik lokal di browser.
-- Fullscreen API bila didukung; mode fokus bila tidak. Responsif, tidak ada login.
+## Alat dan prinsip pembacaan
 
-## Prinsip dan batasan pembelajaran
+| Alat | Rentang / resolusi | Model |
+|---|---|---|
+| Jangka sorong | 0–150 mm; 0,1 / 0,05 / 0,02 mm | Utama + indeks nonius × resolusi |
+| Mikrometer sekrup | 0–25 mm; 0,01 / 0,001 mm | Utama dalam interval 0,5 mm + putar 0,01 mm + nonius bila dipilih |
+| Dial indikator | 0–10 mm / 0,01 mm; 0–5 mm / 0,005 mm; 0–1 mm / 0,001 mm | 100 garis per putaran; putaran utuh × 100 × resolusi + indeks × resolusi |
+| AVO analog | Tegangan DC/AC, arus DC (mA), hambatan (Ω) | Skala linear 0–50; pecahan skala dikali batas ukur. Ω nonlinier: R = 20 × (1/f − 1) × faktor dalam model ideal ini. |
+| DMM digital | DC/AC V, DC mA, Ω, kontinuitas | Model generik 1999 count; resolusi rentang / 2000, OL jika di luar rentang; ambang kontinuitas model 30 Ω |
 
-Perhitungan memakai bilangan bulat dalam mikrometre agar stabil terhadap kesalahan pecahan floating-point. Jangka sorong: utama + (indeks nonius × resolusi). Mikrometer: utama (kelipatan 0,5 mm) + putar (indeks × 0,01 mm) + nonius (indeks × 0,001 mm bila tersedia). Diagram mikrometer nonius menggunakan tampilan garis yang dibentangkan agar bisa dibaca.
+AC adalah sinyal sinusoidal ideal dengan nilai RMS. Simulasi arus memakai rangkaian beban virtual 12 V dan hukum Ohm. Sumber tegangan virtual dibatasi maksimum 24 V dan arus latihan maksimum 180 mA. Ini bukan alat ukur nyata atau prosedur kerja pada listrik jaringan. Model memvalidasi terminal, fungsi, rangkaian seri/paralel, polaritas DC, overrange, dan memblokir pengukuran Ω/kontinuitas saat catu aktif. Kalibrasi nol Ω menggunakan prosedur virtual.
 
-Simulasi ini diasumsikan terkalibrasi tanpa kesalahan nol. Pengukuran luar dipraktikkan; rahang dalam jangka sorong dimodelkan tetapi pengukuran dalam, kedalaman, kalibrasi, gaya ratchet, dan galat ukur fisik belum disimulasikan. Bentuk 3D adalah model edukasi, bukan gambar kerja/manufaktur. Statistik tidak tersinkron antarperangkat.
+Pada ukuran mekanik, hitungan menggunakan satuan mikrometre integer. TIR dihitung sebagai maksimum dikurangi minimum dalam satu putaran poros. Toleransi dihitung inklusif terhadap kedua batas. Kesalahan nol diperlakukan sebagai offset bertanda dan ukuran terkoreksi = pembacaan − offset. Hasil latihan analog menerima toleransi pembacaan ± setengah garis skala linear; untuk Ω menggunakan ± setengah dari 50 divisi sudut ideal. Bentuk dial, AVO analog, dan DMM adalah model pendidikan generik; spesifikasi, ambang kontinuitas, kurva Ω dan akurasi alat riil berbeda menurut pabrikan.
 
-## Tes otomatis
+## Batasan
+
+- Pembacaan ideal, bukan sertifikasi kalibrasi atau pengganti praktik langsung. Gaya ratchet, IP/CAT, sekring fisik, beban meter, true-RMS non-sinusoidal, impedansi, arus AC, pengujian dioda/kapasitansi, dan simulasi K3 fisik tidak dimodelkan.
+- Jangka sorong berfokus pada pengukuran dimensi luar; rahang dalam terlihat tetapi pengukuran dalam/kedalaman belum interaktif.
+- Diagram pembesaran nonius mikrometer dan rangkaian listrik adalah ilustrasi terhubung dengan hitungan. Model geometris bukan gambar kerja manufaktur.
+- Pembuktian antarmuka pada browser nyata dan berbagai perangkat masih harus dilakukan setelah deploy; penghitungan, geometri dan logika kontrol telah diuji di lingkungan pengembangan.
+
+## Referensi belajar
+
+- Mitutoyo, Metric Standard Type Series 2 dial indicators: https://dev.pim.mitutoyo.com/products/small-tool-instruments-and-data-management/indicators/dial-indicators/metric-standard-type-series-2/
+- Fluke, What is Continuity?: https://www.fluke.com/en-id/learn/blog/electrical/what-is-continuity
+- Fluke, Guide to Digital Multimeter Safety: https://www.fluke.com/en/learn/blog/safety/multimeter-guide
+
+## Tes
 
 ```sh
 npm test
 ```
-Tes mencakup seluruh nilai yang valid pada tiap resolusi/rentang, dekomposisi pembacaan, batas, input siswa, dan soal acak. Tidak memerlukan dependensi npm.
+
+Tidak ada dependensi instalasi tambahan. Tes otomatis mencakup semua graduasi mekanik dalam delapan konfigurasi, batas ukur, kalibrasi, TIR, toleransi, kebenaran skala analog/digital, overrange, validasi konfigurasi kelistrikan, dan pembangkitan soal.

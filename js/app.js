@@ -1,171 +1,424 @@
-import {TOOLS,PARTS,format,mm,quantize,readCaliper,readMicrometer,parseAnswer,randomReading,partSize} from './measurement.js';
+import {TOOLS,PARTS,mm,format,quantize,readCaliper,readMicrometer,readDial,capacityFor,parseAnswer,randomReading,partSize,shaftReading,corrected,withinTolerance} from './measurement.js';
 import {ScaleView} from './scale.js';
+import {FUNCTIONS,isMeter,ranges,rangeLabel,defaultSetup,DEFAULT_SCENARIOS,sourceFor,evaluateMeter,makeMeterQuestion,meterAnswerCorrect,formatNumber,unitOf} from './meter.js';
+import {drawCircuit} from './faces.js';
+
 const $=id=>document.getElementById(id);
-const state={tool:'caliper',res:50,value:24350,part:'none',mode:'learn',answered:false,question:1,scaleZoom:false};
-const key='ukurlab.stats.v1';
-let stats={correct:0,attempts:0};
-try{const saved=JSON.parse(localStorage.getItem(key));if(saved&&Number.isSafeInteger(saved.correct)&&Number.isSafeInteger(saved.attempts)&&saved.correct>=0&&saved.attempts>=saved.correct)stats=saved;}catch{}
+const state={tool:'caliper',res:50,value:24350,part:'none',specimenSize:null,mode:'learn',level:'basic',question:1,answered:false,case:null,reference:0,angle:0,scaleZoom:false,scaleVisible:true,scenario:null,setup:null};
+let stats={correct:0,attempts:0,byTool:{}};
+try{
+  const prior=JSON.parse(localStorage.getItem('ukurlab.stats.v2')||localStorage.getItem('ukurlab.stats.v1')||'null');
+  if(prior&&Number.isSafeInteger(prior.correct)&&Number.isSafeInteger(prior.attempts)&&prior.correct>=0&&prior.attempts>=prior.correct)stats={...stats,...prior,byTool:prior.byTool||{}};
+}catch{}
 const scale=new ScaleView($('scaleCanvas'),$('scaleScroll'));
-let view=null, webglUnavailable=false;
-const capacity=()=>TOOLS[state.tool].capacity;
-const precisionLabel=()=>format(state.res,state.res);
-const valueText=()=>format(state.value,state.res);
-const isLearn=()=>state.mode==='learn';
-function setValue(value,render=true){
-  if(!isLearn()&&render)return;
-  state.value=quantize(value,state.res,partSize(state.part,state.tool,state.res),capacity());
-  if(render)update();
+let view=null,webglUnavailable=false,viewMode='move',fallbackFull=false;
+const learn=()=>state.mode==='learn';
+const electrical=()=>isMeter(state.tool);
+const dial=()=>state.tool==='dial';
+const advanced=()=>state.level==='advanced';
+const cap=()=>capacityFor(state.tool,state.res);
+const resolutionText=()=>format(state.res,state.res);
+const fmt=v=>format(v,state.res);
+const mmText=v=>fmt(v)+' mm';
+const levelName={basic:'Dasar',intermediate:'Terampil',advanced:'Mahir'};
+const pick=arr=>arr[Math.floor(Math.random()*arr.length)];
+const signFmt=n=>(n>=0?'+':'−')+fmt(Math.abs(n));
+const runout=()=>dial()&&state.case?.kind==='runout';
+const mechanicalMin=()=>['caliper','micrometer'].includes(state.tool)?partSize(state.part,state.tool,state.res):0;
+
+function optionList(el,items,selected){
+  el.replaceChildren();
+  for(const [value,title] of items){const o=document.createElement('option');o.value=String(value);o.textContent=title;el.append(o);}
+  el.value=String(selected);
 }
-function update(){
-  const learn=isLearn(),show=learn||state.answered;
-  if(learn){
-    $('measurement').textContent=valueText();$('stageValue').textContent=valueText();$('rangeInput').value=mm(state.value);
-    const part=partSize(state.part,state.tool,state.res);
-    $('contactStatus').textContent=state.part==='none'?(state.tool==='caliper'?'Jarak antara kedua rahang':'Jarak landasan dan spindle'):(state.value===part?'Benda terjepit tepat · siap dibaca':'Rapatkan alat hingga menyentuh benda');
-    $('measurePartBtn').hidden=state.part==='none';
-    $('minusFine').disabled=$('minusCoarse').disabled=state.value<=part;
-    $('plusFine').disabled=$('plusCoarse').disabled=state.value>=capacity();
-    $('mobileMinus').disabled=state.value<=part;$('mobilePlus').disabled=state.value>=capacity();
-  }
-  scale.set(state.tool,state.res,state.value,show);view?.setValue(state.value);view?.setPart(state.part);
-  $('matchLegend').hidden=!show;
-  renderReading(show);
+function stageValue(text,unit){$('stageValue').textContent=text+' ';const sm=document.createElement('small');sm.textContent=unit;$('stageValue').append(sm);}
+function showToast(msg){$('toast').textContent=msg;$('toast').hidden=false;clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>$('toast').hidden=true,2500);}
+function renderStats(){
+  const record=stats.byTool[state.tool+':'+state.level]||{correct:0,attempts:0};
+  $('scoreText').textContent=record.correct+' / '+record.attempts+' benar';
+  $('scoreText').title='Total semua latihan: '+stats.correct+' / '+stats.attempts+' benar';
 }
-function stepHTML(index,title,detail,result){return '<div class="reading-step"><span class="step-index">'+index+'</span><div class="step-text"><strong>'+title+'</strong><small>'+detail+'</small></div><span class="step-result">'+result+'</span></div>';}
-function renderReading(show){
-  if(state.tool==='caliper'){
-    const r=readCaliper(state.value,state.res);
-    $('readingSteps').innerHTML=stepHTML(1,'Skala utama',show?'Angka mm tepat di kiri nol nonius':'Angka mm terakhir sebelum nol nonius',show?String(mm(r.main))+' mm':'—')+
-      stepHTML(2,'Skala nonius',show?'Garis ke-'+r.index+' berimpit × '+precisionLabel():'Cari garis nonius yang berimpit × resolusi',show?format(r.extra,state.res)+' mm':'—');
-    $('formula').textContent=show?String(mm(r.main))+' + '+format(r.extra,state.res)+' = '+valueText()+' mm':'Skala utama + (indeks nonius × resolusi)';
+function saveAttempt(ok) {
+  stats.attempts++;if(ok)stats.correct++;
+  const key=state.tool+':'+state.level, record=stats.byTool[key]||{correct:0,attempts:0};
+  record.attempts++;if(ok)record.correct++;stats.byTool[key]=record;
+  try{localStorage.setItem('ukurlab.stats.v2',JSON.stringify(stats));localStorage.setItem('ukurlab.stats.v1',JSON.stringify({correct:stats.correct,attempts:stats.attempts}));}catch{}
+  renderStats();
+}
+function resetAnswer(){
+  state.answered=false;$('answerInput').value='';$('answerInput').disabled=false;$('verdictSelect').value='';$('verdictSelect').disabled=false;$('checkBtn').disabled=false;$('feedback').hidden=true;$('feedback').className='feedback';$('feedback').textContent='';$('checkBtn').textContent='Periksa';$('quizNumber').textContent='LATIHAN '+state.question;
+}
+function setView(mode){
+  if(mode==='move'&&(!learn()||electrical()||runout()))mode='orbit';
+  viewMode=mode;view?.setMode(mode);
+  for(const [id,on] of [['moveBtn',mode==='move'],['orbitBtn',mode==='orbit']]){$(id).classList.toggle('active',on);$(id).setAttribute('aria-pressed',String(on));}
+  $('stageHint').textContent=mode==='move'?(dial()?'Geser model ke atas atau bawah untuk menggerakkan plunger.':state.tool==='caliper'?'Geser model ke kiri atau kanan untuk mengatur rahang.':'Geser untuk mengatur spindle dan skala putar.'):'Seret untuk melihat sudut lain. Cubit atau gunakan +/− untuk zoom.';
+  if(!learn()&&!runout()&&!electrical())$('stageHint').textContent='Bukaan alat terkunci pada soal. Perbesar skala untuk membaca.';
+}
+function currentToolDefault(){
+  if(electrical())return 0;
+  return quantize(TOOLS[state.tool].defaultValue,state.res,0,cap());
+}
+function createToleranceCase(raw,quiz){
+  const r=state.res;
+  const e=(quiz?pick([-3,-2,-1,1,2,3]):2)*r;
+  const trueVal=corrected(raw,e),outside=quiz&&Math.random()<.5;
+  const center=outside?trueVal+pick([-1,1])*r*6:trueVal;
+  const min=Math.max(0,center-r*3),max=Math.min(cap(),center+r*3);
+  return {kind:'tolerance',error:e,min,max};
+}
+function createRunoutCase(quiz){
+  const r=state.res,capacity=cap(),span=(quiz?pick([4,6,8,12,16,20]):12)*r;
+  const base=quantize(capacity*.28,r,0,capacity-span);
+  return {kind:'runout',base,span,limit:10*r};
+}
+function createMeterCase(scenario,quiz){
+  if(!advanced())return null;
+  if(scenario.kind==='continuity')return {kind:'electrical',continuity:true,limit:30};
+  const trueVal=scenario.value;
+  const delta=Math.max(trueVal*.10,scenario.kind==='ohm'?2:scenario.kind==='idc'?1:.15);
+  const center=quiz&&Math.random()<.5?trueVal+delta*3:trueVal;
+  return {kind:'electrical',min:Math.max(0,Math.round((center-delta)*100)/100),max:Math.round((center+delta)*100)/100};
+}
+function learningSetup(){
+  state.answered=false;state.case=null;state.angle=0;state.reference=0;state.part='none';state.specimenSize=null;
+  if(electrical()){
+    state.scenario={...DEFAULT_SCENARIOS.vdc};state.setup=defaultSetup(state.tool,'vdc');state.case=createMeterCase(state.scenario,false);
   }else{
-    const r=readMicrometer(state.value);
-    $('readingSteps').innerHTML=stepHTML(1,'Skala utama',show?'Garis 1 mm / 0,5 mm terakhir yang terlihat':'Baca mm dan setengah mm yang terlihat',show?format(r.main,100)+' mm':'—')+
-      stepHTML(2,'Skala putar',show?'Garis ke-'+r.thimble+' × 0,01 mm':'Baca garis pada/sebelum garis acuan',show?format(r.thimbleValue,10)+' mm':'—')+
-      (state.res===1?stepHTML(3,'Skala nonius',show?'Garis ke-'+r.vernier+' berimpit × 0,001 mm':'Cari garis nonius yang berimpit',show?format(r.vernierValue,1)+' mm':'—'):'');
-    $('formula').textContent=show?format(r.main,100)+' + '+format(r.thimbleValue,10)+(state.res===1?' + '+format(r.vernierValue,1):'')+' = '+valueText()+' mm':'Skala utama + skala putar'+(state.res===1?' + nonius':'');
+    state.value=currentToolDefault();
+    if(state.level==='intermediate'&&!dial()){state.part='block';state.value=Math.max(state.value,partSize(state.part,state.tool,state.res)+5*state.res);}
+    if(advanced()){
+      if(dial()){state.case=createRunoutCase(false);state.value=state.case.base;}
+      else state.case=createToleranceCase(state.value,false);
+    }
   }
-}
-function updateStats(){
-  $('correctCount').textContent=stats.correct;$('attemptCount').textContent=stats.attempts;$('accuracy').textContent=stats.attempts?Math.round(stats.correct/stats.attempts*100)+'%':'—';
 }
 function newQuestion(increment=true){
   if(increment)state.question++;
-  state.value=randomReading(state.tool,state.res,state.value);state.answered=false;state.part='none';
-  $('questionNumber').textContent=state.question;$('answerInput').value='';$('answerInput').disabled=false;$('checkBtn').disabled=false;
-  $('feedback').hidden=true;$('feedback').className='feedback';$('feedback').textContent='';
-  $('checkBtn').textContent='Periksa jawaban';update();
-}
-function configure(rebuild=true){
-  const tool=TOOLS[state.tool],cal=state.tool==='caliper';
-  $('stageTitle').textContent=tool.name;
-  $('stageSubtitle').textContent='0–'+mm(tool.capacity)+' mm · '+(cal?'Nonius ':state.res===1?'Putar + nonius ':'Skala putar ')+precisionLabel()+' mm';
-  $('stageMode').textContent=isLearn()?'Mode belajar':'Mode latihan';$('stageReading').hidden=!isLearn();$('mobileAdjust').hidden=!isLearn();
-  $('precisionSelect').innerHTML='';
-  for(const res of tool.resolutions){
-    const o=document.createElement('option');o.value=res;o.textContent=format(res,res)+' mm'+(cal?' · Nonius '+(1000/res)+' garis':res===1?' · Dengan nonius':' · 50 divisi putar');
-    $('precisionSelect').append(o);
+  state.part='none';state.specimenSize=null;state.case=null;state.reference=0;state.angle=0;
+  if(electrical()){
+    const q=makeMeterQuestion(state.tool,state.level);state.scenario=q.scenario;state.setup=q.setup;state.case=createMeterCase(q.scenario,true);
+  }else if(dial()&&advanced()){
+    state.case=createRunoutCase(true);state.value=state.case.base;
+  }else{
+    const r=state.res,c=cap();
+    state.value=randomReading(state.tool,r,state.value);
+    // Intermediate mechanical questions are actual virtual specimens of varying sizes.
+    if(state.level==='intermediate'&&!dial()){
+      state.value=quantize(state.value,r,state.tool==='caliper'?5000:2000,state.tool==='caliper'?120000:23000);
+      state.part=pick(['block','cylinder','plate']);state.specimenSize=state.value;
+    }
+    // Tolerance tasks must remain valid after a signed zero correction.
+    if(advanced()){
+      state.value=quantize(state.value,r,8*r,c-8*r);
+      state.case=createToleranceCase(state.value,true);
+    }
   }
-  $('precisionSelect').value=state.res;$('partSelect').value=state.part;
-  $('rangeInput').max=mm(tool.capacity);$('rangeInput').min=mm(partSize(state.part,state.tool,state.res));$('rangeInput').step=mm(state.res);$('rangeMax').textContent=mm(tool.capacity)+' mm';
-  $('measureLabel').textContent=cal?'Bukaan rahang':'Bukaan spindle';$('rangeLabel').textContent=cal?'Geser rahang':'Putar thimble (setel bukaan)';
-  $('minusFine').textContent='−'+precisionLabel();$('plusFine').textContent='+'+precisionLabel();$('mobileMinusValue').textContent=$('mobilePlusValue').textContent=precisionLabel();
-  const coarse=cal?1000:500;$('minusCoarse').textContent='−'+String(mm(coarse)).replace('.',',');$('plusCoarse').textContent='+'+String(mm(coarse)).replace('.',',');
-  $('scaleSubtitle').textContent=cal?'Baca skala utama dan skala nonius.':state.res===1?'Baca skala utama, skala putar, dan nonius.':'Baca skala utama dan skala putar.';
-  $('scaleLegend').children[1].lastChild.textContent=cal?'Skala nonius':state.res===1?'Skala putar / nonius':'Skala putar';
-  $('toolDescription').textContent=cal?'Mengukur dimensi luar benda dengan rahang tetap dan rahang gerak. Model ini menggunakan skala metrik.':'Mengukur ketebalan atau diameter luar benda dengan spindle yang bergerak melalui ulir presisi.';
-  for(const btn of document.querySelectorAll('[data-tool]')){const active=btn.dataset.tool===state.tool;btn.classList.toggle('active',active);btn.setAttribute('aria-pressed',active);}
-  if(rebuild&&view){view.setTool(state.tool,state.res);view.setValue(state.value);view.setPart(state.part);}
-  update();
+  resetAnswer();configure(false);
 }
-function setMode(mode){
+function changeTool(tool){
+  if(!TOOLS[tool]||state.tool===tool){closeMenu();return;}
+  state.tool=tool;state.res=TOOLS[tool].defaultResolution||0;state.question=1;
+  if(learn())learningSetup();else newQuestion(false);
+  configure(true);closeMenu();
+}
+function changeMode(mode){
   if(mode===state.mode)return;
-  state.mode=mode;state.answered=false;state.part='none';
-  for(const b of document.querySelectorAll('[data-mode]')){let active=b.dataset.mode===mode;b.classList.toggle('active',active);b.setAttribute('aria-pressed',active);}
-  $('learnControls').hidden=!isLearn();$('partField').hidden=!isLearn();$('quizControls').hidden=isLearn();$('moveBtn').disabled=!isLearn()||webglUnavailable;$('resetBtn').textContent=isLearn()?'Reset':'Ulang soal';
-  if(mode==='quiz'){state.question=1;selectView('orbit');newQuestion(false);}else{state.value=quantize(TOOLS[state.tool].defaultValue,state.res,0,capacity());selectView('move');}
+  state.mode=mode;state.question=1;
+  if(learn())learningSetup();else newQuestion(false);
+  configure(false);closeMenu();
+}
+function changeLevel(level){
+  if(!levelName[level]||state.level===level)return;
+  state.level=level;state.question=1;
+  if(learn())learningSetup();else newQuestion(false);
   configure(false);
 }
-function selectView(mode){
-  if(mode==='move'&&!isLearn())return;
-  const move=mode==='move';
-  $('moveBtn').classList.toggle('selected',move);$('orbitBtn').classList.toggle('selected',!move);$('moveBtn').setAttribute('aria-pressed',move);$('orbitBtn').setAttribute('aria-pressed',!move);
-  $('stageHint').textContent=move?(state.tool==='caliper'?'Geser model ke kiri atau kanan untuk menggerakkan rahang.':'Geser model untuk mengatur spindle; thimble berputar otomatis.'):'Seret untuk memutar sudut pandang. Cubit layar atau gunakan +/− untuk zoom.';
-  if(!isLearn())$('stageHint').textContent='Bukaan alat terkunci untuk latihan. Putar atau zoom model untuk melihat skala.';
-  view?.setMode(mode);
-}
-function changeInstrument(tool){
-  if(state.tool===tool)return;state.tool=tool;state.res=TOOLS[tool].defaultResolution;state.part='none';
-  if(isLearn()){state.value=TOOLS[tool].defaultValue;state.answered=false;}else newQuestion(true);
-  configure();selectView(isLearn()?'move':'orbit');
-}
 function changeRes(res){
-  if(!TOOLS[state.tool].resolutions.includes(res))return;state.res=res;
-  if(isLearn())state.value=quantize(state.value,res,partSize(state.part,state.tool,res),capacity());else newQuestion(true);
-  configure();
+  if(!TOOLS[state.tool].resolutions?.includes(res)||res===state.res)return;
+  state.res=res;
+  if(learn()){
+    state.reference=0;
+    if(advanced())learningSetup();
+    else state.value=quantize(state.value,res,mechanicalMin(),cap());
+  }else newQuestion(false);
+  configure(true);
 }
-function adjustment(delta){if(isLearn())setValue(state.value+delta);}
-function submitAnswer(e){
-  e.preventDefault();if(isLearn()||state.answered)return;
-  const ans=parseAnswer($('answerInput').value),feedback=$('feedback');
-  if(ans===null||ans<0||ans>capacity()){
-    feedback.hidden=false;feedback.className='feedback incorrect';feedback.textContent='Masukkan angka dalam mm, antara 0 dan '+mm(capacity())+' (contoh: 12,35).';return;
+function setValue(v){
+  if(!learn()||electrical()||runout())return;
+  state.value=quantize(v,state.res,mechanicalMin(),cap());update();
+}
+function changeAngle(a){
+  if(!runout())return;
+  state.angle=Math.max(0,Math.min(360,Math.round(a/5)*5));
+  state.value=shaftReading(state.case.base,state.case.span,state.angle,state.res);
+  update();
+}
+function resetInstrument(){
+  if(!learn()){newQuestion(true);return;}
+  if(runout()){changeAngle(0);return;}
+  if(advanced()){learningSetup();configure(false);return;}state.part='none';state.reference=0;state.value=0;configure(false);
+}
+function scenarioValues(kind){
+  const list={vdc:[0,1.5,3,5,9,12,24],vac:[0,1,3,6,12,24],idc:[2,5,10,20,50,100,150],ohm:[0,2,5,10,20,47,50,100,220,470,1000,2200,4700,10000,Infinity],continuity:[0,2,8,15,30,47,100,Infinity]};
+  return list[kind]||[];
+}
+function syncMeterMenu(){
+  const s=state.setup,sc=state.scenario;
+  if(!s||!sc)return;
+  const fnKeys=Object.keys(FUNCTIONS).filter(fn=>ranges(state.tool,fn).length);
+  optionList($('scenarioSelect'),fnKeys.map(fn=>[fn,DEFAULT_SCENARIOS[fn].label]),sc.kind);
+  const vals=[...new Set([...scenarioValues(sc.kind),sc.value])].sort((a,b)=>a-b);
+  optionList($('sourceSelect'),vals.map(v=>[v,Number.isFinite(v)?formatNumber(v)+' '+unitOf(sc.kind):'Rangkaian terbuka']),sc.value);
+  optionList($('functionSelect'),fnKeys.map(fn=>[fn,FUNCTIONS[fn].label]),s.fn);
+  optionList($('meterRangeSelect'),ranges(state.tool,s.fn).map(r=>[r,rangeLabel(state.tool,s.fn,r)]),s.range);
+  $('jackSelect').value=s.jack;$('connectionSelect').value=s.connection;$('powerToggle').checked=s.power;$('reverseToggle').checked=s.reverse;
+  $('scenarioField').hidden=!learn();$('ohmZeroBtn').hidden=state.tool!=='analog'||s.fn!=='ohm';
+  $('ohmZeroBtn').textContent=s.zeroed?'Kalibrasi ulang 0 Ω':'Kalibrasi 0 Ω (probe singkat)';
+  // An answered question stays immutable; choose Next to practise again.
+  for(const id of ['functionSelect','meterRangeSelect','jackSelect','connectionSelect','powerToggle','reverseToggle','ohmZeroBtn'])$(id).disabled=!learn()&&state.answered;
+}
+function changeScenario(kind){
+  if(!learn()||!ranges(state.tool,kind).length)return;
+  state.scenario={...DEFAULT_SCENARIOS[kind]};state.setup=defaultSetup(state.tool,kind);state.case=createMeterCase(state.scenario,false);configure(false);
+}
+function changeSource(value){
+  if(!learn()||!electrical())return;
+  state.scenario=sourceFor(state.scenario.kind,value);state.case=createMeterCase(state.scenario,false);syncMeterMenu();update();
+}
+function changeConfiguration(key,value){
+  if(!electrical()||(!learn()&&state.answered))return;
+  const s=state.setup;
+  if(key==='fn'){
+    if(!ranges(state.tool,value).length)return;
+    s.fn=value;s.range=defaultSetup(state.tool,value).range;
+    if(state.tool==='analog'&&value==='ohm')s.zeroed=false;
+  }else if(key==='range'){
+    if(!ranges(state.tool,s.fn).includes(value))return;
+    s.range=value;if(state.tool==='analog'&&s.fn==='ohm')s.zeroed=false;
+  }else s[key]=value;
+  if(key==='fn'||key==='range'||key==='jack'||key==='connection')syncMeterMenu();
+  update();
+}
+function configure(rebuild=true){
+  const t=state.tool,tool=TOOLS[t],meter=electrical(),isD=dial();
+  $('headerTool').textContent=$('stageTitle').textContent=tool.name;
+  $('headerMode').textContent=(learn()?'Belajar':'Latihan')+' · '+levelName[state.level];
+  $('workspace').dataset.orientation=(meter||isD)?'portrait':'wide';
+  $('stageSubtitle').textContent=meter?(t==='analog'?'Jarum analog · skala linear dan Ω':'Digital 1999 count · pembacaan sesuai rentang'):'0–'+mm(cap())+' mm · Resolusi '+resolutionText()+' mm';
+  $('scaleSubtitle').textContent=t==='caliper'?'Skala utama dan nonius':t==='micrometer'?'Skala utama dan putar'+(state.res===1?' + nonius':''):isD?'Jarum utama dan penghitung putaran':t==='analog'?'Skala V / mA dan Ω':'Layar digital';
+  $('stageReading').hidden=!learn();$('learnPanel').hidden=!learn();$('quizPanel').hidden=learn();
+  $('mechanicalControls').hidden=meter||(!learn()&&!runout());$('meterDock').hidden=!meter;$('meterCircuit').hidden=!meter;
+  $('sliderGroup').hidden=runout();$('runoutControls').hidden=!runout();
+  $('resetBtn').hidden=!learn();$('settingsBtn').hidden=!learn()&&runout();
+  $('moveBtn').disabled=meter||!learn()||runout()||webglUnavailable;$('moveBtn').hidden=meter||!learn()||runout();
+  $('orbitBtn').disabled=$('frontBtn').disabled=$('zoomIn').disabled=$('zoomOut').disabled=webglUnavailable;
+  $('mechanicalSettings').hidden=meter;$('meterSettings').hidden=!meter;$('dialRefInfo').hidden=!isD||!learn();
+  $('partField').hidden=meter||isD||!learn()||advanced();$('levelSelect').value=state.level;
+  $('zeroBtn').hidden=!isD||!learn()||runout();$('measurePartBtn').hidden=meter||isD||state.part==='none'||!learn();
+  if(!meter){
+    optionList($('precisionSelect'),tool.resolutions.map(r=>[r,format(r,r)+' mm'+(isD?' · 0–'+mm(capacityFor(t,r))+' mm':'')]),state.res);
+    $('partSelect').value=state.part;
+    $('rangeInput').min=String(mm(mechanicalMin()));$('rangeInput').max=String(mm(cap()));$('rangeInput').step=String(mm(state.res));
+    $('rangeMin').textContent=mmText(mechanicalMin());$('rangeMax').textContent=mmText(cap());
+    $('rangeLabel').textContent=isD?'Posisi plunger':t==='caliper'?'Bukaan rahang':'Bukaan spindle';
+    $('answerUnit').textContent='mm';$('answerInput').inputMode='decimal';
+  }else{
+    syncMeterMenu();$('answerUnit').textContent=unitOf(state.scenario.kind);$('answerInput').inputMode=['ohm','continuity'].includes(state.scenario.kind)?'text':'decimal';
   }
-  const correct=ans===state.value;state.answered=true;stats.attempts++;if(correct)stats.correct++;
-  try{localStorage.setItem(key,JSON.stringify(stats));}catch{}
-  feedback.hidden=false;feedback.className='feedback '+(correct?'correct':'incorrect');
-  feedback.textContent=correct?'Benar! Hasil pengukuran '+valueText()+' mm.':'Belum tepat. Hasil pengukuran '+valueText()+' mm. Perhatikan penjumlahan skala di bawah.';
-  $('answerInput').disabled=true;$('checkBtn').disabled=true;$('checkBtn').textContent='Jawaban tercatat';updateStats();update();
+  for(const b of document.querySelectorAll('[data-tool]')){const on=b.dataset.tool===t;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));}
+  for(const b of document.querySelectorAll('[data-mode]')){const on=b.dataset.mode===state.mode;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));}
+  $('verdictField').hidden=!advanced();$('verdictSelect').required=advanced();
+  if(rebuild&&view){view.setTool(t,state.res);if(!meter)view.setPart(state.part,state.specimenSize);}
+  setView(learn()&&!meter&&!runout()?'move':'orbit');
+  renderCase();renderStats();update();
 }
-function toggleScale(){state.scaleZoom=!state.scaleZoom;scale.setZoom(state.scaleZoom);$('scaleZoomBtn').textContent=state.scaleZoom?'Perkecil':'Perbesar';$('scaleZoomBtn').setAttribute('aria-pressed',state.scaleZoom);}
-
-function dialog(title,html){
-  $('dialogTitle').textContent=title;$('dialogContent').innerHTML=html;
-  if(typeof $('helpDialog').showModal==='function')$('helpDialog').showModal();else $('helpDialog').setAttribute('open','');
+function renderCase(){
+  const c=state.case;
+  $('caseBox').hidden=!c&&!electrical();
+  $('caseLabel').textContent=advanced()?'STUDI KASUS KERJA':'RANGKAIAN VIRTUAL';
+  if(electrical()){
+    const s=state.scenario;let title='Ukur '+FUNCTIONS[s.kind].label.toLowerCase(),desc='Gunakan fungsi, batas ukur, terminal, dan sambungan yang sesuai.';
+    if(advanced()){
+      title=s.kind==='continuity'?'Inspeksi kontinuitas kabel':'Inspeksi '+FUNCTIONS[s.kind].label.toLowerCase();
+      desc=c.continuity?'Kabel dianggap normal jika hambatan ≤30 Ω. Masukkan angka atau OL, kemudian nilai kondisi.':'Standar virtual: '+formatNumber(c.min,3)+'–'+formatNumber(c.max,3)+' '+unitOf(s.kind)+'. Ukur lalu tentukan lulus/tidak.';
+    }else if(learn())desc='Pilih nilai sumber/benda, ubah pengaturan meter, dan amati jarum atau layar.';
+    $('caseTitle').textContent=title;$('caseText').textContent=desc;
+    $('quizPrompt').textContent=advanced()?'Catat hasil dan putuskan kondisi':'Berapakah pembacaan multimeter?';
+    $('quizHint').textContent=advanced()?'Atur multimeter melalui Pengaturan meter. Sebelum penilaian, pastikan konfigurasi benar.':'Baca skala pada rentang aktif; gunakan OL jika rangkaian terbuka.';
+  }else if(c?.kind==='tolerance'){
+    $('caseTitle').textContent='Inspeksi dimensi komponen';
+    $('caseText').textContent='Hasil pemeriksaan nol: '+signFmt(c.error)+' mm. Batas toleransi '+fmt(c.min)+'–'+fmt(c.max)+' mm. Koreksi pembacaan dan tentukan keputusan inspeksi.';
+    $('quizPrompt').textContent='Berapa ukuran setelah koreksi nol?';$('quizHint').textContent='Nilai terkoreksi = pembacaan skala − kesalahan nol.';
+  }else if(c?.kind==='runout'){
+    $('caseTitle').textContent='Pemeriksaan runout poros';
+    $('caseText').textContent='Batas total runout (TIR) '+mmText(c.limit)+'. Putar poros virtual dari 0° hingga 360°, baca posisi minimum dan maksimum, lalu nilai toleransi.';
+    $('quizPrompt').textContent='Berapa total runout (TIR)?';$('quizHint').textContent='TIR adalah selisih pembacaan maksimum dan minimum dalam satu putaran.';
+  }else{
+    $('quizPrompt').textContent=state.level==='intermediate'&&!dial()?'Berapakah ukuran benda '+(PARTS[state.part]?.name||'virtual').toLowerCase()+'?':'Berapakah hasil pembacaan?';$('quizHint').textContent=state.level==='basic'?(dial()?'Baca penghitung putaran dan garis jarum utama.':'Jumlahkan skala utama dengan pecahan skala.'):'Baca alat tanpa petunjuk garis dan catat hasil dalam mm.';
+  }
 }
-function showHelp(){dialog('Panduan penggunaan','<ol><li>Pilih <strong>Jangka sorong</strong> atau <strong>Mikrometer</strong>, lalu pilih resolusinya.</li><li>Mode <strong>Belajar</strong>: geser model atau slider. Gunakan tombol +/− untuk pengaturan halus. Pilih benda ukur dan rapatkan alat ke benda.</li><li>Perbesar skala untuk membaca garis-garis ukur. Garis berwarna hijau menuntun pembacaan; hasil dan perhitungannya ada pada panel Cara membaca.</li><li>Mode <strong>Latihan</strong>: baca skala yang ditampilkan tanpa hasil langsung. Ketik jawaban dalam mm, periksa, lalu lanjutkan ke soal berikutnya.</li><li>Gunakan <strong>Putar 3D</strong> untuk melihat model dari sudut berbeda, tombol +/− atau cubitan untuk zoom, dan Tampak depan untuk kembali. Pada komputer, tombol panah kiri/kanan saat fokus di model mengatur bukaan.</li><li>Tombol Layar penuh memperluas ruang praktik. Jika browser tidak mendukung layar penuh, tampilan fokus tetap tersedia.</li></ol><p>Resolusi adalah nilai skala terkecil yang dapat dibaca. Akurasi alat fisik juga dipengaruhi kalibrasi, gaya ukur, suhu, dan teknik penggunaan.</p>');}
-function showParts(){
-  if(state.tool==='caliper')dialog('Bagian jangka sorong','<ul><li><strong>Rahang tetap:</strong> acuan pengukuran dimensi luar.</li><li><strong>Rahang gerak:</strong> digeser sampai menyentuh benda.</li><li><strong>Rahang dalam:</strong> untuk diameter bagian dalam (ditampilkan pada model; latihan ini berfokus pada pengukuran luar).</li><li><strong>Skala utama:</strong> membaca milimeter utuh.</li><li><strong>Skala nonius:</strong> membaca pecahan milimeter. Ketelitian 0,1 mm = 10 divisi; 0,05 mm = 20; 0,02 mm = 50.</li><li><strong>Sekrup pengunci dan rol ibu jari:</strong> membantu menahan dan menggerakkan rahang.</li></ul><p>Periksa nol alat, letakkan benda tegak terhadap rahang, baca skala tanpa sudut pandang miring. Batang pengukur kedalaman tidak disimulasikan pada versi ini.</p>');
-  else dialog('Bagian mikrometer sekrup','<ul><li><strong>Rangka (frame):</strong> menopang alat.</li><li><strong>Landasan (anvil):</strong> permukaan ukur tetap.</li><li><strong>Spindle:</strong> permukaan ukur yang bergerak.</li><li><strong>Sleeve:</strong> skala utama dalam mm dan 0,5 mm.</li><li><strong>Thimble:</strong> skala putar 50 divisi × 0,01 mm; satu putaran = 0,5 mm.</li><li><strong>Nonius mikrometer:</strong> 10 garis untuk pembacaan hingga 0,001 mm.</li><li><strong>Ratchet:</strong> membantu pengaturan gaya ukur pada alat fisik.</li></ul><p>Periksa titik nol, jepit benda dengan gaya ukur ringan, baca skala utama lalu skala putar. Untuk tipe nonius, tambahkan nilai garis nonius yang berimpit.</p>');
+function steps(items){
+  $('readingSteps').innerHTML=items.map(([name,value,desc])=>'<div class="read-step"><small>'+name+'</small><strong>'+value+'</strong><span>'+desc+'</span></div>').join('');
 }
-let fallbackFull=false;
-function updateFullscreen(){const active=!!document.fullscreenElement||fallbackFull;document.body.classList.toggle('immersive',active);$('fullscreenBtn').setAttribute('aria-pressed',active);$('fullscreenBtn').setAttribute('aria-label',active?'Keluar layar penuh':'Layar penuh');$('fullscreenLabel').textContent=active?'Keluar':'Layar penuh';}
-async function toggleFullscreen(){
-  if(document.fullscreenElement){await document.exitFullscreen();return;}
-  if(fallbackFull){fallbackFull=false;updateFullscreen();return;}
+function renderMechanicalLearning(){
+  const v=state.value,r=state.res,c=state.case;
+  let items=[],formula='';
+  if(state.tool==='caliper'){
+    const d=readCaliper(v,r);items=[['Skala utama',mm(d.main)+' mm','Angka terakhir di kiri nol nonius'],['Nonius',format(d.extra,r)+' mm','Garis ke-'+d.index+' × '+resolutionText()+' mm']];
+    formula=mm(d.main)+' + '+format(d.extra,r)+' = '+mmText(v);
+  }else if(state.tool==='micrometer'){
+    const d=readMicrometer(v);items=[['Skala utama',format(d.main,100)+' mm','Milimeter dan setengah milimeter'],['Skala putar',format(d.thimbleValue,10)+' mm','Garis '+d.thimble+' × 0,01 mm']];
+    if(r===1)items.push(['Nonius',format(d.vernierValue,1)+' mm','Garis '+d.vernier+' × 0,001 mm']);
+    formula=format(d.main,100)+' + '+format(d.thimbleValue,10)+(r===1?' + '+format(d.vernierValue,1):'')+' = '+mmText(v);
+  }else{
+    const d=readDial(v,r);
+    items=[['Putaran utuh',String(d.turns),'1 putaran = '+format(d.turn,r)+' mm'],['Indeks jarum',String(d.index),d.index+' × '+resolutionText()+' mm']];
+    formula=d.turns+' × '+format(d.turn,r)+' + '+format(d.remainder,r)+' = '+mmText(v);
+    if(state.reference!==0)items.push(['Simpangan dari acuan',signFmt(v-state.reference)+' mm','Pembacaan minus acuan '+mmText(state.reference)]);
+  }
+  if(c?.kind==='tolerance'){
+    const actual=corrected(v,c.error),ok=withinTolerance(actual,c.min,c.max);
+    items.push(['Koreksi nol',mmText(actual),mmText(v)+' − ('+signFmt(c.error)+' mm)'],['Keputusan inspeksi',ok?'Lulus':'Tidak lulus','Batas '+fmt(c.min)+'–'+fmt(c.max)+' mm']);
+  }else if(c?.kind==='runout'){
+    items.push(['TIR',mmText(c.span),'Maks '+mmText(c.base+c.span)+' − min '+mmText(c.base)],['Keputusan',c.span<=c.limit?'Lulus':'Tidak lulus','Batas '+mmText(c.limit)]);
+  }
+  $('formula').textContent=formula;steps(items);
+}
+function renderMeterLearning(result){
+  const s=state.setup,sc=state.scenario;
+  let items=[['Fungsi & rentang',FUNCTIONS[s.fn].short+' · '+rangeLabel(state.tool,s.fn,s.range),'Probe merah '+(s.jack==='v'?'VΩ':'mA')+', hitam COM']];
+  if(!result.ok){$('formula').textContent=result.message;items.push(['Status',result.text,result.message]);}
+  else if(state.tool==='analog'){
+    if(s.fn==='ohm'){$('formula').textContent='Skala Ω × faktor pengali = '+formatNumber(result.value)+' Ω';items.push(['Skala Ω',formatNumber(result.value/s.range)+' Ω','Kalikan ×'+s.range]);}
+    else{$('formula').textContent=formatNumber(result.fraction*50)+' / 50 × '+formatNumber(s.range)+' = '+formatNumber(result.value)+' '+result.unit;items.push(['Indeks skala 0–50',formatNumber(result.fraction*50),'1 garis = '+formatNumber(result.division)+' '+result.unit]);}
+  }else{
+    $('formula').textContent=result.text+' '+result.unit+' · Resolusi '+formatNumber(result.resolution,6)+' '+result.unit;
+    items.push(['Pembacaan',result.text+' '+result.unit,result.message]);
+  }
+  if(sc.kind==='idc'&&result.ok&&s.power)items.push(['Hukum Ohm','I = '+formatNumber(sc.source/sc.load*1000)+' mA',formatNumber(sc.source)+' V / '+formatNumber(sc.load,3)+' Ω × 1000']);
+  if(sc.kind==='vac')items.push(['AC sinus','Nilai RMS','Puncak sinus = √2 × RMS pada sumber ideal']);
+  if(state.case&&result.ok){const pass=meterVerdict(result);items.push(['Keputusan',pass?'Normal / lulus':'Tidak normal','Bandingkan dengan standar virtual']);}
+  steps(items);
+}
+function meterVerdict(result){
+  const c=state.case;if(!c)return true;
+  if(c.continuity)return result.ok&&result.value<=c.limit;
+  return result.ok&&withinTolerance(result.value,c.min,c.max);
+}
+function updateCircuit(){
+  const c=$('circuitCanvas'),parent=$('meterCircuit'),w=Math.max(260,Math.round(parent.clientWidth)),h=160,dpr=Math.min(window.devicePixelRatio||1,2);
+  if(c.width!==Math.round(w*dpr)||c.height!==Math.round(h*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);}
+  c.style.height=h+'px';const ctx=c.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);drawCircuit(ctx,w,h,state.scenario,state.setup,learn()||state.answered);
+}
+function update(){
+  const show=learn()||state.answered;
+  if(electrical()){
+    const result=evaluateMeter(state.tool,state.scenario,state.setup);state.result=result;
+    $('readingLabel').textContent='Pembacaan';if(learn())stageValue(result.text,result.unit);
+    $('meterTask').textContent=state.scenario.label;
+    $('meterStatus').textContent=result.ok?('Terhubung · '+FUNCTIONS[state.setup.fn].short+' · '+rangeLabel(state.tool,state.setup.fn,state.setup.range)):(result.code==='overload'?'OL · '+result.message:result.message);
+    $('meterStatus').dataset.status=result.ok?'ok':'error';
+    $('scaleFoot').textContent=state.tool==='analog'?('Skala 0–50 / skala Ω · batas '+rangeLabel(state.tool,state.setup.fn,state.setup.range)):'Batas ukur '+rangeLabel(state.tool,state.setup.fn,state.setup.range)+(result.beep?' · BEEP: terhubung':'');
+    scale.set(state.tool,0,0,show,{result,setup:state.setup});view?.setMeter(result,state.setup);updateCircuit();
+    if(learn())renderMeterLearning(result);
+  }else{
+    $('readingLabel').textContent=dial()?'Pembacaan':'Bukaan';if(learn())stageValue(fmt(state.value),'mm');
+    $('rangeInput').value=String(mm(state.value));$('minusFine').disabled=state.value<=mechanicalMin();$('plusFine').disabled=state.value>=cap();
+    $('measurePartBtn').textContent=state.part!=='none'&&state.value===mechanicalMin()?'Benda terukur':'Rapatkan benda';
+    $('angleValue').textContent=state.angle+'°';$('shaftAngle').value=String(state.angle);
+    $('scaleFoot').textContent=show?'Garis hijau menandai indeks pembacaan.':'Baca langsung dari skala. Geser pembesaran bila garis belum terlihat.';
+    scale.set(state.tool,state.res,state.value,show);view?.setValue(state.value);view?.setPart(state.part,state.specimenSize);if(dial())view?.setAngle(runout()?state.angle:0);
+    if(learn())renderMechanicalLearning();
+  }
+}
+function reportFeedback(ok,message,count=true){
+  $('feedback').hidden=false;$('feedback').className='feedback'+(ok?'':' incorrect');$('feedback').textContent=message;
+  if(!count)return;
+  state.answered=true;$('answerInput').disabled=true;$('verdictSelect').disabled=true;$('checkBtn').disabled=true;$('checkBtn').textContent='Selesai';saveAttempt(ok);
+  if(electrical())syncMeterMenu();
+  update();
+}
+function checkAnswer(e){
+  e.preventDefault();if(learn()||state.answered)return;
+  const input=$('answerInput').value,verdict=$('verdictSelect').value;
+  if(advanced()&&!verdict){reportFeedback(false,'Pilih keputusan inspeksi terlebih dahulu.',false);return;}
+  let correctAnswer=false,expectedVerdict=true,explain='';
+  if(electrical()){
+    const sc=state.scenario,s=state.setup,result=evaluateMeter(state.tool,sc,s);
+    const validOpen=result.code==='overload'&&sc.value===Infinity&&(sc.kind==='ohm'||sc.kind==='continuity');
+    if(!result.ok&&!validOpen){reportFeedback(false,'Pengukuran belum valid. '+result.message+' Perbaiki konfigurasi meter.',false);return;}
+    if(['vdc','vac','idc'].includes(sc.kind)&&(!s.power||(s.reverse&&sc.kind!=='vac'))){reportFeedback(false,'Untuk soal ini aktifkan catu virtual dan gunakan polaritas DC yang tepat.',false);return;}
+    if(!/^ol$/i.test(input.trim())&&!/^-?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(input.trim())){reportFeedback(false,'Masukkan angka pembacaan atau OL untuk rangkaian terbuka.',false);return;}
+    correctAnswer=meterAnswerCorrect(state.tool,result,s,input);
+    expectedVerdict=validOpen?false:meterVerdict(result);
+    explain='Pembacaan '+(result.ok?(state.tool==='analog'?formatNumber(result.value):result.text)+' '+result.unit:'OL (terbuka)')+'. '+(state.tool==='analog'?'Baca skala dan faktor batas ukur.':'Gunakan resolusi pada rentang yang dipilih.');
+  }else{
+    // Decimal input supports signed results where appropriate.
+    const raw=input.trim(),neg=raw.startsWith('-'),parsed=parseAnswer(neg?raw.slice(1):raw),ans=parsed===null?null:(neg?-parsed:parsed);
+    if(ans===null){reportFeedback(false,'Masukkan angka dalam mm, misalnya 12,35.',false);return;}
+    let expected=state.value;
+    if(state.case?.kind==='tolerance'){expected=corrected(state.value,state.case.error);expectedVerdict=withinTolerance(expected,state.case.min,state.case.max);explain='Pembacaan '+mmText(state.value)+' − ('+signFmt(state.case.error)+' mm) = '+mmText(expected)+'.';}
+    else if(runout()){expected=state.case.span;expectedVerdict=expected<=state.case.limit;explain='TIR = maksimum '+mmText(state.case.base+state.case.span)+' − minimum '+mmText(state.case.base)+' = '+mmText(expected)+'.';}
+    else if(dial()){const d=readDial(state.value,state.res);explain=d.turns+' putaran × '+format(d.turn,state.res)+' + indeks '+d.index+' × '+resolutionText()+' = '+mmText(expected)+'.';}
+    else if(state.tool==='caliper'){const d=readCaliper(state.value,state.res);explain='Skala utama '+mm(d.main)+' mm + nonius '+format(d.extra,state.res)+' mm = '+mmText(expected)+'.';}
+    else{const d=readMicrometer(state.value);explain='Skala utama '+format(d.main,100)+' + putar '+format(d.thimbleValue,10)+(state.res===1?' + nonius '+format(d.vernierValue,1):'')+' = '+mmText(expected)+'.';}
+    correctAnswer=ans===expected;
+  }
+  const pass=!advanced()||verdict===(expectedVerdict?'pass':'fail'),ok=correctAnswer&&pass;
+  const text=(ok?'Benar! ':correctAnswer?'Hasil ukur benar, keputusan belum tepat. ':'Belum tepat. ')+explain+(advanced()?' Keputusan yang tepat: '+(expectedVerdict?'lulus / normal.':'tidak lulus / tidak normal.'):'');
+  reportFeedback(ok,text);
+}
+function toggleScale(){
+  state.scaleVisible=!state.scaleVisible;$('scalePanel').hidden=!state.scaleVisible;$('workspace').classList.toggle('scale-hidden',!state.scaleVisible);$('scaleToggleBtn').setAttribute('aria-pressed',String(state.scaleVisible));if(state.scaleVisible){scale.draw();if(electrical())updateCircuit();}
+}
+function toggleScaleZoom(){state.scaleZoom=!state.scaleZoom;scale.setZoom(state.scaleZoom);$('scaleZoomBtn').textContent=state.scaleZoom?'Perkecil':'Perbesar';$('scaleZoomBtn').setAttribute('aria-pressed',String(state.scaleZoom));}
+function openMenu(target){const d=$('menuDialog');if(!d.open){if(d.showModal)d.showModal();else d.setAttribute('open','');}$('menuBtn').setAttribute('aria-expanded','true');if(target)requestAnimationFrame(()=>$(target).scrollIntoView({block:'start'}));}
+function closeMenu(){const d=$('menuDialog');if(d.open){if(d.close)d.close();else d.removeAttribute('open');}$('menuBtn').setAttribute('aria-expanded','false');}
+function openHelp(title,html){closeMenu();$('dialogTitle').textContent=title;$('dialogContent').innerHTML=html;const d=$('helpDialog');if(d.showModal)d.showModal();else d.setAttribute('open','');}
+function closeHelp(){const d=$('helpDialog');if(d.close)d.close();else d.removeAttribute('open');}
+function help(){
+  openHelp('Panduan UkurLab 3D','<ol><li>Buka menu ☰, pilih alat ukur dan resolusi/rentang.</li><li><strong>Dasar:</strong> kenali alat dan gunakan penuntun pembacaan pada mode Belajar.</li><li><strong>Terampil:</strong> ukur benda virtual atau rangkaian, lalu coba mode Latihan tanpa angka jawaban otomatis.</li><li><strong>Mahir:</strong> lakukan inspeksi toleransi, koreksi nol, runout, atau diagnosis rangkaian virtual.</li><li>Gunakan Atur alat atau slider untuk mengatur posisi, Putar 3D untuk sudut pandang, dan Skala untuk menampilkan atau menyembunyikan pembesaran.</li><li>Mode Layar penuh memperbesar ruang praktik. Semua latihan dicatat secara lokal pada browser.</li></ol><p>Resolusi bukan jaminan akurasi alat nyata. Simulasi memakai model ideal dan tidak menggantikan praktik kalibrasi, pengawasan guru, SOP bengkel, atau kompetensi K3.</p>');
+}
+function lesson(){
+  const t=state.tool;
+  if(t==='caliper')openHelp('Jangka sorong','<h3>Bagian utama</h3><p>Rahang tetap dan gerak, skala utama, nonius, sekrup pengunci. Model berfokus pada pengukuran luar.</p><h3>Pembacaan</h3><ol><li>Catat mm terakhir sebelum nol nonius.</li><li>Temukan garis nonius yang berimpit.</li><li>Kalikan indeks garis dengan resolusi dan jumlahkan.</li></ol><p>Periksa kesalahan nol; hasil terkoreksi = pembacaan − kesalahan nol. Berlatih inspeksi toleransi pada tingkat Mahir.</p>');
+  else if(t==='micrometer')openHelp('Mikrometer sekrup','<h3>Bagian utama</h3><p>Rangka, landasan, spindle, sleeve, thimble, ratchet. 50 garis putar per 0,5 mm.</p><h3>Pembacaan</h3><ol><li>Catat mm utuh dan tanda 0,5 mm yang terlihat.</li><li>Tambahkan indeks putar × 0,01 mm.</li><li>Untuk mikrometer nonius, tambahkan indeks nonius × 0,001 mm.</li></ol><p>Gunakan gaya ukur ringan dan periksa titik nol. Tingkat Mahir menilai dimensi terkoreksi terhadap batas toleransi.</p>');
+  else if(t==='dial')openHelp('Dial indikator','<h3>Bagian utama</h3><p>Jarum utama, penghitung putaran, bezel, stem, plunger, kontak, dudukan.</p><p>Dalam model ini satu putaran berisi 100 garis. Pembacaan = putaran utuh × (100 × resolusi) + indeks jarum × resolusi.</p><p>Set acuan nol menyimpan pembacaan referensi untuk pengukuran relatif. Pada tingkat Mahir, putar poros virtual dan cari selisih maksimum–minimum (TIR).</p><p><a href="https://dev.pim.mitutoyo.com/products/small-tool-instruments-and-data-management/indicators/dial-indicators/metric-standard-type-series-2/" target="_blank" rel="noopener noreferrer">Referensi karakteristik dial indikator Mitutoyo</a>. Konfigurasi 0,001 mm pada simulator merupakan dial pendidikan generik.</p>');
+  else openHelp(t==='analog'?'AVO meter analog':'Multimeter digital','<p>Latihan ini menggunakan rangkaian virtual tegangan rendah, bukan praktik pada listrik jaringan.</p><ul><li>Tegangan: fungsi V dan sambungan paralel pada titik ukur.</li><li>Arus DC: fungsi mA, terminal merah mA, sambungan seri.</li><li>Hambatan dan kontinuitas hanya diuji pada rangkaian tanpa catu. Probe hitam pada COM.</li><li>Analog Ω: nolkan virtual dan baca skala nonlinier dari kanan ke kiri. Kalikan dengan faktor.</li><li>Digital: batas ukur menentukan resolusi; OL berarti di luar rentang atau hambatan terbuka.</li></ul><p>Gunakan SOP, alat dengan kategori pengukuran yang sesuai, serta pengawasan instruktur pada praktik fisik. Model tidak mensimulasikan proteksi, sekring, impedansi, atau bahaya listrik nyata.</p><p>Referensi: <a href="https://www.fluke.com/en-id/learn/blog/electrical/what-is-continuity" target="_blank" rel="noopener noreferrer">Kontinuitas</a> · <a href="https://www.fluke.com/en/learn/blog/safety/multimeter-guide" target="_blank" rel="noopener noreferrer">Keselamatan multimeter</a>.</p>');
+}
+function syncFullscreen(){const on=!!document.fullscreenElement||fallbackFull;document.body.classList.toggle('immersive',on);$('fullscreenBtn').setAttribute('aria-pressed',String(on));$('fullscreenBtn').setAttribute('aria-label',on?'Keluar layar penuh':'Layar penuh');$('fullscreenLabel').textContent=on?'Keluar':'Layar penuh';}
+async function fullscreen(){
+  if(document.fullscreenElement){try{await document.exitFullscreen();}catch{}return;}
+  if(fallbackFull){fallbackFull=false;syncFullscreen();return;}
   if(document.documentElement.requestFullscreen){try{await document.documentElement.requestFullscreen();return;}catch{}}
-  fallbackFull=true;updateFullscreen();notify('Mode fokus aktif. Tekan tombol layar penuh lagi untuk keluar.');
+  fallbackFull=true;syncFullscreen();showToast('Mode fokus aktif. Tekan layar penuh lagi untuk keluar.');
 }
-let toastTimer;
-function notify(msg){$('toast').textContent=msg;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3400);}
-
-for(const b of document.querySelectorAll('[data-tool]'))b.addEventListener('click',()=>changeInstrument(b.dataset.tool));
-for(const b of document.querySelectorAll('[data-mode]'))b.addEventListener('click',()=>setMode(b.dataset.mode));
-$('precisionSelect').addEventListener('change',e=>changeRes(Number(e.target.value)));
-$('partSelect').addEventListener('change',e=>{state.part=e.target.value;const p=partSize(state.part,state.tool,state.res);state.value=Math.max(state.value,p);configure(false);});
+const press=(id,fn)=>$(id).addEventListener('click',fn);
+const change=(id,fn)=>$(id).addEventListener('change',e=>fn(e.target.value,e.target));
+press('menuBtn',()=>openMenu());press('closeMenu',closeMenu);press('applyBtn',closeMenu);press('settingsBtn',()=>openMenu('mechanicalSettings'));press('meterSetupBtn',()=>openMenu('meterSettings'));
+$('menuDialog').addEventListener('close',()=>$('menuBtn').setAttribute('aria-expanded','false'));$('menuDialog').addEventListener('click',e=>{if(e.target===$('menuDialog'))closeMenu();});
+for(const b of document.querySelectorAll('[data-tool]'))b.addEventListener('click',()=>changeTool(b.dataset.tool));
+for(const b of document.querySelectorAll('[data-mode]'))b.addEventListener('click',()=>changeMode(b.dataset.mode));
+change('levelSelect',changeLevel);change('precisionSelect',v=>changeRes(Number(v)));
+change('partSelect',v=>{if(!learn()||!PARTS[v]||dial()||electrical())return;state.part=v;state.specimenSize=null;state.value=Math.max(state.value,mechanicalMin());configure(false);});
 $('rangeInput').addEventListener('input',e=>setValue(Number(e.target.value)*1000));
-$('mobileMinus').addEventListener('click',()=>adjustment(-state.res));$('mobilePlus').addEventListener('click',()=>adjustment(state.res));
-$('minusFine').addEventListener('click',()=>adjustment(-state.res));$('plusFine').addEventListener('click',()=>adjustment(state.res));
-$('minusCoarse').addEventListener('click',()=>adjustment(state.tool==='caliper'?-1000:-500));$('plusCoarse').addEventListener('click',()=>adjustment(state.tool==='caliper'?1000:500));
-$('measurePartBtn').addEventListener('click',()=>setValue(partSize(state.part,state.tool,state.res)));
-$('resetBtn').addEventListener('click',()=>{if(!isLearn()){newQuestion();return;}state.part='none';state.value=0;configure(false);view?.front();});
-$('answerForm').addEventListener('submit',submitAnswer);$('nextBtn').addEventListener('click',()=>newQuestion());
-$('moveBtn').addEventListener('click',()=>selectView('move'));$('orbitBtn').addEventListener('click',()=>selectView('orbit'));
-$('frontBtn').addEventListener('click',()=>view?.front());$('zoomIn').addEventListener('click',()=>view?.changeZoom(1.2));$('zoomOut').addEventListener('click',()=>view?.changeZoom(1/1.2));
-$('scaleZoomBtn').addEventListener('click',toggleScale);
-$('scene').addEventListener('keydown',e=>{if(isLearn()&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){e.preventDefault();adjustment((e.key==='ArrowRight'?1:-1)*(e.shiftKey?1000:state.res));}});
-$('helpBtn').addEventListener('click',showHelp);$('partsBtn').addEventListener('click',showParts);
-$('closeDialog').addEventListener('click',()=>{if($('helpDialog').close)$('helpDialog').close();else $('helpDialog').removeAttribute('open');});
-$('helpDialog').addEventListener('click',e=>{if(e.target===$('helpDialog'))$('helpDialog').close?.();});
-$('fullscreenBtn').addEventListener('click',toggleFullscreen);document.addEventListener('fullscreenchange',updateFullscreen);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&fallbackFull){fallbackFull=false;updateFullscreen();}});
+press('minusFine',()=>setValue(state.value-state.res));press('plusFine',()=>setValue(state.value+state.res));
+press('measurePartBtn',()=>setValue(mechanicalMin()));press('resetBtn',resetInstrument);press('zeroBtn',()=>{state.reference=state.value;showToast('Acuan nol disimpan: '+mmText(state.reference));update();});
+$('shaftAngle').addEventListener('input',e=>changeAngle(Number(e.target.value)));press('shaftPrev',()=>changeAngle(state.angle-5));press('shaftNext',()=>changeAngle(state.angle+5));
+change('scenarioSelect',changeScenario);change('sourceSelect',v=>changeSource(Number(v)));
+change('functionSelect',v=>changeConfiguration('fn',v));change('meterRangeSelect',v=>changeConfiguration('range',Number(v)));change('jackSelect',v=>changeConfiguration('jack',v));change('connectionSelect',v=>changeConfiguration('connection',v));change('powerToggle',(_,el)=>changeConfiguration('power',el.checked));change('reverseToggle',(_,el)=>changeConfiguration('reverse',el.checked));
+press('ohmZeroBtn',()=>{if(state.setup?.fn==='ohm'&&!state.setup.power&&state.setup.jack==='v'){state.setup.zeroed=true;syncMeterMenu();update();showToast('Kalibrasi nol Ω virtual selesai.');}else showToast('Matikan catu virtual dan gunakan terminal VΩ sebelum kalibrasi.');});
+press('moveBtn',()=>setView('move'));press('orbitBtn',()=>setView('orbit'));press('frontBtn',()=>view?.front());press('zoomOut',()=>view?.changeZoom(1/1.2));press('zoomIn',()=>view?.changeZoom(1.2));press('scaleToggleBtn',toggleScale);press('scaleZoomBtn',toggleScaleZoom);
+press('nextBtn',()=>newQuestion(true));$('answerForm').addEventListener('submit',checkAnswer);
+press('helpBtn',help);press('lessonBtn',lesson);press('closeDialog',closeHelp);$('helpDialog').addEventListener('click',e=>{if(e.target===$('helpDialog'))closeHelp();});
+press('fullscreenBtn',fullscreen);document.addEventListener('fullscreenchange',syncFullscreen);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&fallbackFull&&!$('menuDialog').open&&!$('helpDialog').open){fallbackFull=false;syncFullscreen();}});
+$('scene').addEventListener('keydown',e=>{if(learn()&&!electrical()&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();const d=['ArrowRight','ArrowUp'].includes(e.key)?1:-1;if(runout())changeAngle(state.angle+d*5);else setValue(state.value+d*state.res*(e.shiftKey?10:1));}});
+new ResizeObserver(()=>{if(electrical()&&state.scenario&&!$('scalePanel').hidden)updateCircuit();}).observe($('meterCircuit'));
 
-configure(false);updateStats();selectView('move');
-// The scale and tests remain usable even when WebGL is unsupported.
+learningSetup();configure(false);
 try{
   const {InstrumentView}=await import('./model.js');
-  view=new InstrumentView($('scene'),v=>setValue(v));view.setTool(state.tool,state.res);view.setValue(state.value);view.setPart(state.part);selectView(isLearn()?'move':'orbit');
-}catch(error){
-  webglUnavailable=true;console.warn('Model 3D tidak dapat dimuat:',error);$('webglMessage').hidden=false;for(const id of ['moveBtn','orbitBtn','frontBtn','zoomIn','zoomOut'])$(id).disabled=true;
-}
+  view=new InstrumentView($('scene'),v=>setValue(v));configure(true);
+}catch(error){webglUnavailable=true;console.warn('Model WebGL tidak tersedia:',error);$('webglMessage').hidden=false;configure(false);}
 $('loadingScene').hidden=true;
