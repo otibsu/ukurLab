@@ -18,3 +18,9 @@ Seluruh ID kontrol dan sintaks modul diperiksa. Executable browser Chromium tida
 - Pengujian UI menggunakan DOM tiruan dan Canvas: pergantian lima alat, menu dan status buka/tutup, input langsung (nilai valid, ketelitian tidak sesuai, di luar kapasitas, di bawah ukuran benda), zoom/tampil/sembunyi skala, reset zoom saat pergantian alat, penyembunyian pembacaan pada latihan, kontrol runout, kalibrasi analog Ω, kontinuitas digital, fallback saat WebGL tidak tersedia.
 - Logo dan favicon dibuat dari geometri vektor asli; thumbnail dan fallback menggunakan render geometri simulator. Fallback merupakan ilustrasi statis.
 - Uji visual responsif dan WebGL langsung pada desktop/HP belum dilakukan karena executable Chromium lokal tidak tersedia.
+
+# Validasi v2.2.0
+
+- 14 kelompok tes otomatis lulus. Empat tes baru mencakup batas kontak untuk seluruh metode dan resolusi, 9.000 soal acak jangka sorong, koordinat geometri Three.js pada nol dan bukaan hingga kapasitas maksimum, serta geometri spesimen luar/dalam/kedalaman. Tes mengukur bidang sentuh aktual dari vertex/Box3 model, bukan hanya rumus.
+- Pengujian alur UI dengan DOM tiruan dan Canvas mencakup pergantian metode, pilihan benda, pembatas gerak, input nilai presisi, kontak otomatis, nolkan, soal dan inspeksi tiap metode, pergantian alat, dan fallback.
+- Empat render (tiga metode pada posisi kontak dan posisi nol) diekspor dari geometri Three.js asli dan diperiksa secara visual menggunakan Blender. Browser lokal dengan WebGL masih belum tersedia; uji interaksi drag dan layout responsif langsung pada perangkat nyata tetap perlu dilakukan setelah deploy.

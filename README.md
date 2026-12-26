@@ -1,14 +1,24 @@
-# UkurLab 3D v2.1.0 — ruang praktik alat ukur
+# UkurLab 3D v2.2.0 — ruang praktik alat ukur
 
 Simulator pendidikan untuk siswa SMK (TKR/TKRO, TP/TPm, TEI), dengan antarmuka bahasa Indonesia, Three.js, pembesaran skala, dan pembelajaran dari dasar sampai studi kasus kerja.
 
-## Memasang update dari v2.0.0 (ZIP patch)
+## Memasang update dari v2.1.0 (ZIP patch)
 
-1. Ekstrak ZIP patch. Salin **isi di dalam folder UkurLab-3D** ke root repository GitHub yang sudah berisi v2.0.0.
+1. Ekstrak ZIP patch. Salin **isi di dalam folder UkurLab-3D** ke root repository GitHub yang sudah berisi v2.1.0.
 2. Ganti file lama dengan nama sama, tambahkan file baru, dan pertahankan `vendor/`, folder aset serta file lain yang tidak ikut patch. Jangan hapus proyek lama.
 3. Commit/push ke branch GitHub Pages yang sama. Tunggu deployment, lalu refresh halaman; gunakan Ctrl+F5 jika browser memuat cache lama.
-4. Jika masih memakai v1.0.0, terapkan patch v2.0.0 terlebih dahulu.
+4. Jika masih memakai v1.0.0 atau v2.0.0, terapkan update sebelumnya hingga v2.1.0 terlebih dahulu.
 5. Tidak ada migrasi database, API key, npm install, atau build. Statistik lokal tetap tersimpan dengan kunci `ukurlab.stats.v2`.
+
+## Penyempurnaan v2.2.0 — Jangka sorong
+
+- Model vernier dibangun ulang: rahang luar tetap/gerak, dua rahang dalam kecil dengan ujung kontak berlawanan, batang utama dan nonius sejajar, sekrup pengunci, roda penggerak, dan batang kedalaman yang bergerak melalui alur belakang batang utama.
+- Tiga tombol pengukuran langsung: **Diameter luar** (poros, balok, pelat), **Diameter dalam** (cincin, bushing, lubang silinder potongan), **Kedalaman** (alur, lubang buntu, kantung potongan).
+- Pilih benda pada mode Belajar. Slider atau drag menggerakkan model. Rahang luar berhenti saat dijepit; rahang dalam dan batang kedalaman berhenti saat kontak dinding/dasar. Tombol kontak otomatis membantu pemula. Tombol Nolkan melepas benda dan menutup alat.
+- Tombol **Fokus ukur** memperbesar area kontak; **Tampak depan** atau **Alat utuh** memulihkan tampilan keseluruhan. Ketiga bagian pengukur tetap bergerak serempak sesuai pembacaan.
+- Latihan Dasar dan Terampil memakai dimensi benda acak; Mahir menguji koreksi nol dan toleransi. Semua tersedia di setiap metode dan resolusi. Hasil tidak dibocorkan oleh kontrol input saat latihan.
+- Kapasitas nominal simulasi 0–150 mm, dengan pembatas gerak ideal sesuai benda. Ukuran spesimen latihan dibatasi agar sesuai geometri rahang/penampang. Benda potongan dipakai agar kontak mudah dilihat. Pengukuran dalam dan kedalaman di dunia nyata juga dipengaruhi bentuk benda, posisi alat, gaya, dan kondisi permukaan.
+- Pratinjau WebGL cadangan serta thumbnail jangka sorong memakai render dari model yang diperbarui. Pratinjau statis bukan nilai hidup; diagram skala tetap dinamis.
 
 ## Penyempurnaan v2.1.0
 
@@ -33,7 +43,7 @@ Untuk menjalankan lokal setelah patch, gunakan `python3 -m http.server 8080` ata
 
 | Alat | Rentang / resolusi | Model |
 |---|---|---|
-| Jangka sorong | 0–150 mm; 0,1 / 0,05 / 0,02 mm | Utama + indeks nonius × resolusi |
+| Jangka sorong | 0–150 mm; 0,1 / 0,05 / 0,02 mm; luar/dalam/kedalaman | Utama + indeks nonius × resolusi |
 | Mikrometer sekrup | 0–25 mm; 0,01 / 0,001 mm | Utama dalam interval 0,5 mm + putar 0,01 mm + nonius bila dipilih |
 | Dial indikator | 0–10 mm / 0,01 mm; 0–5 mm / 0,005 mm; 0–1 mm / 0,001 mm | 100 garis per putaran; putaran utuh × 100 × resolusi + indeks × resolusi |
 | AVO analog | Tegangan DC/AC, arus DC (mA), hambatan (Ω) | Skala linear 0–50; pecahan skala dikali batas ukur. Ω nonlinier: R = 20 × (1/f − 1) × faktor dalam model ideal ini. |
@@ -46,7 +56,7 @@ Pada ukuran mekanik, hitungan menggunakan satuan mikrometre integer. TIR dihitun
 ## Batasan
 
 - Pembacaan ideal, bukan sertifikasi kalibrasi atau pengganti praktik langsung. Gaya ratchet, IP/CAT, sekring fisik, beban meter, true-RMS non-sinusoidal, impedansi, arus AC, pengujian dioda/kapasitansi, dan simulasi K3 fisik tidak dimodelkan.
-- Jangka sorong berfokus pada pengukuran dimensi luar; rahang dalam terlihat tetapi pengukuran dalam/kedalaman belum interaktif.
+- Jangka sorong menggunakan bidang kontak ideal dan potongan melintang benda untuk memvisualisasikan diameter dalam/kedalaman. Posisi benda dan orientasinya sudah disejajarkan; pengukuran undakan, kemiringan, tekanan penjepitan, dan pengujian kalibrasi fisik belum dimodelkan.
 - Diagram pembesaran nonius mikrometer dan rangkaian listrik adalah ilustrasi terhubung dengan hitungan. Model geometris bukan gambar kerja manufaktur.
 - Pembuktian antarmuka pada browser nyata dan berbagai perangkat masih harus dilakukan setelah deploy; penghitungan, geometri dan logika kontrol telah diuji di lingkungan pengembangan.
 

@@ -398,3 +398,25 @@ dialog::backdrop { background: #15333bb0; }
 @media (prefers-reduced-motion: reduce) {
   *,*::before,*::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+
+/* Three measuring methods belong to the measurement workspace, not another menu. */
+.caliper-controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; padding:9px 14px; background:#f9fbfa; border-bottom:1px solid var(--border); }
+.caliper-modes { display:flex; min-width:0; gap:3px; border:1px solid #d4e2df; border-radius:9px; padding:3px; background:#edf3f1; }
+.caliper-mode { min-height:36px; border:1px solid transparent; border-radius:6px; padding:6px 10px; background:transparent; font-size:12px; font-weight:680; white-space:nowrap; color:#52676b; }
+.caliper-mode.active { background:#fff; border-color:#b4d4cb; color:#09695f; box-shadow:0 1px 3px #183d3520; }
+.caliper-controls p { flex:1 1 280px; font-size:11px; line-height:1.45; color:#516a6b; }
+.contact-status { font-size:11px; color:#6e6250; line-height:1.4; padding-top:5px; }
+.contact-status[data-contact="true"] { color:#087060; font-weight:700; }
+.view-modes { flex-wrap:wrap; }
+@media (max-width:600px) {
+  .caliper-controls { padding:8px 10px; gap:6px; }
+  .caliper-modes { width:100%; }
+  .caliper-mode { flex:1; font-size:11px; padding:6px 4px; }
+  .caliper-controls p { font-size:11px; flex-basis:100%; }
+  #focusCaliperBtn { font-size:11px; }
+}
+
+.quick-part { display:flex; align-items:center; gap:6px; min-width:0; font-size:11px; font-weight:650; color:#52676b; }
+.quick-part select { min-width:0; width:auto; max-width:216px; margin:0; padding:7px; height:38px; font-size:12px; border:1px solid #d6e2df; border-radius:7px; background:#fff; color:#294145; }
+@media (max-width:600px) { .quick-part { width:100%; } .quick-part select { flex:1; max-width:none; min-height:42px; font-size:16px; } }
