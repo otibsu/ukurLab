@@ -1,14 +1,32 @@
-# UkurLab 3D v2.2.0 — ruang praktik alat ukur
+# UkurLab 3D v2.4.0 — ruang praktik alat ukur
 
 Simulator pendidikan untuk siswa SMK (TKR/TKRO, TP/TPm, TEI), dengan antarmuka bahasa Indonesia, Three.js, pembesaran skala, dan pembelajaran dari dasar sampai studi kasus kerja.
 
-## Memasang update dari v2.1.0 (ZIP patch)
+## Memasang update dari v2.3.0 (ZIP patch)
 
-1. Ekstrak ZIP patch. Salin **isi di dalam folder UkurLab-3D** ke root repository GitHub yang sudah berisi v2.1.0.
+1. Ekstrak ZIP patch. Salin **isi di dalam folder UkurLab-3D** ke root repository GitHub yang sudah berisi v2.3.0.
 2. Ganti file lama dengan nama sama, tambahkan file baru, dan pertahankan `vendor/`, folder aset serta file lain yang tidak ikut patch. Jangan hapus proyek lama.
 3. Commit/push ke branch GitHub Pages yang sama. Tunggu deployment, lalu refresh halaman; gunakan Ctrl+F5 jika browser memuat cache lama.
-4. Jika masih memakai v1.0.0 atau v2.0.0, terapkan update sebelumnya hingga v2.1.0 terlebih dahulu.
+4. Jika masih memakai versi lebih lama, terapkan update sebelumnya hingga v2.3.0 terlebih dahulu.
 5. Tidak ada migrasi database, API key, npm install, atau build. Statistik lokal tetap tersimpan dengan kunci `ukurlab.stats.v2`.
+
+## Penyempurnaan v2.4.0 — model jangka sorong berdasarkan referensi
+
+- Profil jangka sorong analog stainless steel: rahang tetap dan gerak berprofil runcing, rahang dalam pendek melengkung dengan ujung kontak berlawanan, rumah geser beralur yang mengapit batang utama, bidang ukur, sekrup pengunci bertekstur, roda ibu jari dan sekrup penahan, serta batang kedalaman persegi panjang.
+- Bidang pembacaan nonius di depan rahang bergerak; graduasi tidak tertutup rahang. Skala 3D dan pembesaran 2D menggunakan satu sumber koordinat dalam mikrometer bilangan bulat. Garis utama per 1 mm, angka tercetak per cm (1 = 10 mm). Nonius diberi angka 0–10 dalam sepersepuluh mm. Hitung indeks garis berimpit dikali resolusi, bukan angka cetaknya.
+- Tiga nonius panjang: 0,1 mm = 10 interval dalam 19 mm, 0,05 mm = 20 interval dalam 39 mm, 0,02 mm = 50 interval dalam 49 mm. Batang utama memiliki graduasi tambahan hingga 200 mm agar nonius dapat terbaca pada bukaan maksimal 150 mm; kapasitas nominal tetap 0–150 mm.
+- Model memakai dimensi edukasi generik dari referensi visual, bukan replika gambar teknik pabrikan atau alat terkalibrasi. Kontak rahang luar/dalam dan batang kedalaman dihitung dalam koordinat model asli.
+- Tambahan pilihan benda pipa/bushing berlubang pada diameter luar. Benda potongan pada diameter dalam dan kedalaman memperlihatkan cara kerja permukaan sentuh. Render cadangan dan gambar menu diperbarui dari geometri.
+- Perbaikan isolasi model dan tampilan fallback v2.3.0 tetap dipertahankan.
+
+## Penyempurnaan v2.3.0 — stabilitas dan tampilan jangka sorong
+
+- Pergantian alat dikelola melalui satu renderer dan satu layer khusus. Layer model, benda ukur, pointer dan piksel lama dibersihkan sebelum model baru dibuat. UI dan kamera mengikuti satu snapshot alat aktif.
+- Kontrol khas jangka sorong hanya tampak ketika jangka sorong dipilih. Gambar fallback hanya menampilkan alat aktif dan mengabaikan penyelesaian pemuatan gambar lama; canvas dan gambar statis tidak pernah ditampilkan bersamaan. Konteks WebGL yang kembali aktif merender pilihan alat terakhir.
+- HTML, CSS, modul aplikasi yang diperbarui, dan pratinjau jangka sorong menggunakan penanda versi untuk menghindari pencampuran modul versi sebelumnya.
+- Geometri rahang luar dengan chamfer terukur, kontur rahang dalam lebih ramping, rumah nonius lebih jelas, garis skala berkontras tinggi. Koordinat bidang sentuh dan seluruh resolusi tetap sama.
+- Mode Belajar memiliki penanda toska pada bagian ukur aktif (berubah hijau saat kontak). Penanda disembunyikan pada latihan. Fokus otomatis pada layar kecil, diameter dalam dan kedalaman; tombol Alat utuh/Tampak depan memulihkan tampilan lengkap.
+- Area praktik jangka sorong diperluas dan tombol pemilihan metode lebih nyaman disentuh. Gambar cadangan dan thumbnail dirender ulang dari geometri yang diperbarui.
 
 ## Penyempurnaan v2.2.0 — Jangka sorong
 

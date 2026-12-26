@@ -1,3 +1,4 @@
+import {CALIPER_LAYOUT,caliperScaleSpec,mainMarks,vernierMarks,matchMainMark} from './caliper-scale.js?v=2.4.0';
 import {mm,readCaliper,readMicrometer} from './measurement.js';
 import {drawDialFace,drawAnalogFace,drawDigitalFace} from './faces.js';
 const C={ink:'#30464d',muted:'#667a80',accent:'#087c72',line:'#a8b7ba',background:'#edf2f2'};
@@ -11,26 +12,30 @@ function plate(c,x,y,w,h,light=true){
 }
 function band(c,x,y,w,h){c.fillStyle='#0b9b8b21';c.fillRect(x,y,w,h);}
 function caliper(c,w,h,value,res,show){
-  const r=readCaliper(value,res),v=mm(value),n=r.divisions,span=n-1,origin=Math.floor(v)-2,finish=v+span+2,margin=22;
-  const unit=(w-2*margin)/(finish-origin),x=p=>margin+(p-origin)*unit;const mid=75;
+  const r=readCaliper(value,res),v=mm(value),spec=caliperScaleSpec(res);
+  const origin=Math.max(mm(CALIPER_LAYOUT.beamStart),Math.floor(v)-5),finish=Math.min(mm(CALIPER_LAYOUT.beamEnd),v+mm(spec.right)+2);
+  const margin=22,unit=(w-2*margin)/(finish-origin),x=p=>margin+(p-origin)*unit,mid=79;
+  const match=matchMainMark(value,res);
   c.fillStyle=C.background;c.fillRect(0,0,w,h);
-  label(c,'SKALA UTAMA (mm)',18,14,10,C.muted,'left',true);
-  plate(c,margin,24,w-margin*2,51,true);
-  // Label only real graduations, keeping the zero of the main scale honest.
-  for(let i=Math.max(0,Math.ceil(origin));i<=Math.min(200,Math.floor(finish));i++){
-    const major=i%5===0;const len=major?23:i%2===0?18:13;const isMain=i===r.main/1000;
-    const color=show&&isMain?C.accent:C.ink;line(c,x(i),mid,x(i),mid-len,color,show&&isMain?2:1);
-    if(n<=20||major||isMain&&show)label(c,String(i),x(i),37,n===50?10:11,color,'center',show&&isMain);
+  label(c,'SKALA UTAMA · cm (1 garis kecil = 1 mm)',18,14,10,C.muted,'left',true);
+  plate(c,margin,25,w-margin*2,mid-25,true);
+  if(show)band(c,x(mm(match.position))-3,25,6,111);
+  for(const mark of mainMarks()){
+    const p=mm(mark.x);if(p<origin||p>finish)continue;
+    const px=x(p),len=mark.major?25:mark.half?19:13;
+    const selected=show&&(mark.x===r.main||mark.x===match.position);
+    line(c,px,mid,px,mid-len,selected?C.accent:C.ink,selected?2:1);
+    if(mark.label!==null)label(c,mark.label,px,39,11,selected?C.accent:C.ink,'center',selected);
   }
-  const start=x(v),end=x(v+span),verY=80;
-  plate(c,start-9,verY,end-start+18,54,false);
-  for(let i=0;i<=n;i++){
-    const px=x(v+i*span/n),long=i%5===0||i===n||i===0,matched=show&&i===r.index;
-    if(matched){band(c,px-4,24,8,109);line(c,px,48,px,112,C.accent,2.2);}
-    line(c,px,verY,px,verY+(long?23:15),matched?C.accent:C.ink,matched?2.5:i===0?1.8:1);
-    if(n<=10||i% (n===50?10:5)===0||i===n)label(c,String(i),px,118,11,matched?C.accent:C.ink,'center',matched);
+  const start=x(v+mm(spec.left)),end=x(v+mm(spec.right)),verY=mid+2;
+  plate(c,start,verY,end-start,62,false);
+  for(const mark of vernierMarks(res)){
+    const px=x(v+mm(mark.x)),matched=show&&mark.index===match.index;
+    if(matched)band(c,px-3,verY,6,60);
+    line(c,px,verY,px,verY+(mark.major?25:15),matched?C.accent:C.ink,matched?2.5:mark.major?1.5:1);
+    if(mark.label!==null)label(c,mark.label,px,118,11,matched?C.accent:C.ink,'center',matched);
   }
-  label(c,'SKALA NONIUS  ·  indeks garis',18,h-11,10,C.muted,'left',true);
+  label(c,'NONIUS · 1 garis = '+String(res/1000).replace('.',',')+' mm',18,h-12,10,C.muted,'left',true);
 }
 function micro(c,w,h,value,res,show){
   const r=readMicrometer(value),v=mm(value),th=r.thimble+r.vernier/10;
@@ -84,11 +89,11 @@ export class ScaleView {
   draw(){
     if(!this.tool)return;
     const portrait=['dial','analog','digital'].includes(this.tool);
-    const base=this.tool==='caliper'?(this.res===20?660:this.res===50?520:420):this.tool==='micrometer'?475:285;
+    const base=this.tool==='caliper'?(this.res===20?760:this.res===50?680:510):this.tool==='micrometer'?475:285;
     const available=Math.max(base,this.scroll.clientWidth);
     const baseWidth=portrait?Math.min(680,available):available;
     const width=baseWidth*(this.zoom?1.55:1);
-    const height=this.tool==='dial'?Math.min(width,460*(this.zoom?1.55:1)):this.tool==='analog'?width*.59:this.tool==='digital'?width*.42:this.tool==='micrometer'?(this.res===1?298:150):155;
+    const height=this.tool==='dial'?Math.min(width,460*(this.zoom?1.55:1)):this.tool==='analog'?width*.59:this.tool==='digital'?width*.42:this.tool==='micrometer'?(this.res===1?298:150):170;
     const dpr=Math.min(window.devicePixelRatio||1,2.5);
     this.canvas.style.width=width+'px';this.canvas.style.height=height+'px';
     const pw=Math.round(width*dpr),ph=Math.round(height*dpr);if(this.canvas.width!==pw||this.canvas.height!==ph){this.canvas.width=pw;this.canvas.height=ph;}

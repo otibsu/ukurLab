@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#14343d">
   <meta name="description" content="UkurLab 3D: laboratorium virtual alat ukur dari dasar sampai mahir.">
-  <link rel="icon" href="assets/favicon.ico?v=2.2.0" sizes="any">
-  <link rel="icon" href="assets/favicon-32.png?v=2.2.0" type="image/png" sizes="32x32">
-  <link rel="icon" href="assets/favicon-16.png?v=2.2.0" type="image/png" sizes="16x16">
-  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2.2.0">
-  <link rel="stylesheet" href="css/app.css?v=2.2.0">
+  <link rel="icon" href="assets/favicon.ico?v=2.4.0" sizes="any">
+  <link rel="icon" href="assets/favicon-32.png?v=2.4.0" type="image/png" sizes="32x32">
+  <link rel="icon" href="assets/favicon-16.png?v=2.4.0" type="image/png" sizes="16x16">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2.4.0">
+  <link rel="stylesheet" href="css/app.css?v=2.4.0">
   <title>UkurLab 3D — Laboratorium Alat Ukur</title>
 </head>
 <body>
@@ -24,13 +24,13 @@
   </header>
   <main class="lab">
     <section class="case-strip" id="caseBox" hidden><div><span class="case-label" id="caseLabel">STUDI KASUS</span><h2 id="caseTitle"></h2><p id="caseText"></p></div></section>
-    <div class="workspace" id="workspace" data-orientation="wide">
+    <div class="workspace" id="workspace" data-orientation="wide" data-instrument="caliper">
       <section class="instrument-panel">
         <div class="instrument-top">
           <div class="instrument-info"><div class="instrument-heading"><h1 id="stageTitle">Jangka sorong</h1><button class="mode-chip" id="stageModeBtn" aria-controls="menuDialog" aria-expanded="false" aria-label="Ubah mode dan tingkatan" title="Ubah mode dan tingkatan"><span id="stageModeLabel">Belajar · Dasar</span><span class="chevron" aria-hidden="true"></span></button></div><p id="stageSubtitle">0–150 mm · Resolusi 0,05 mm</p></div>
           <div class="reading-chip" id="stageReading"><span id="readingLabel">Bukaan</span><button id="stageValueBtn" class="reading-value" aria-label="Atur nilai ukur secara tepat" title="Atur nilai ukur secara tepat"><strong id="stageValue">24,35 <small>mm</small></strong><span class="value-edit" aria-hidden="true">Atur</span></button></div>
         </div>
-        <div id="caliperControls" class="caliper-controls" aria-label="Jenis pengukuran jangka sorong">
+        <div id="caliperControls" class="caliper-controls" hidden aria-label="Jenis pengukuran jangka sorong">
           <div class="caliper-modes" role="group" aria-label="Pilih jenis pengukuran">
             <button class="caliper-mode active" data-caliper-mode="outside" aria-pressed="true">Diameter luar</button>
             <button class="caliper-mode" data-caliper-mode="inside" aria-pressed="false">Diameter dalam</button>
@@ -39,13 +39,14 @@
           <label id="quickPart" class="quick-part"><span>Benda</span><select id="quickPartSelect" aria-label="Benda ukur jangka sorong"></select></label><p id="caliperInstruction"></p>
         </div>
         <div id="scene" class="scene" tabindex="0" aria-label="Model alat ukur tiga dimensi">
+          <div id="sceneCanvas" class="scene-canvas" hidden></div>
           <img id="sceneFallback" class="scene-fallback" alt="Ilustrasi alat ukur; bukan pembacaan aktif" hidden>
-          <div id="webglMessage" class="scene-message fallback-message" hidden>Pratinjau alat · Model 3D tidak tersedia. Skala dan kontrol tetap aktif.</div>
+          <div id="webglMessage" class="scene-message fallback-message" hidden>Pratinjau statis alat aktif. Skala dan kontrol tetap aktif.</div>
           <div id="loadingScene" class="scene-message" role="status"><span class="loading-dot" aria-hidden="true"></span>Memuat alat ukur…</div>
           <div class="scene-bottom-label" id="stageHint">Geser model untuk menggerakkan rahang.</div>
         </div>
         <div class="viewbar" role="group" aria-label="Kontrol kamera">
-          <div class="view-group view-modes"><button id="moveBtn" class="view-btn active" aria-pressed="true">Atur alat</button><button id="orbitBtn" class="view-btn" aria-pressed="false">Putar 3D</button><button id="frontBtn" class="view-btn" title="Kembalikan sudut dan zoom">Tampak depan</button><button id="focusCaliperBtn" class="view-btn" title="Perbesar area pengukuran" aria-pressed="false">Fokus ukur</button></div>
+          <div class="view-group view-modes"><button id="moveBtn" class="view-btn active" aria-pressed="true">Atur alat</button><button id="orbitBtn" class="view-btn" aria-pressed="false">Putar 3D</button><button id="frontBtn" class="view-btn" title="Kembalikan sudut dan zoom">Tampak depan</button><button id="focusCaliperBtn" class="view-btn" hidden title="Perbesar area pengukuran" aria-pressed="false">Fokus ukur</button></div>
           <div class="view-group"><button id="zoomOut" class="square" aria-label="Perkecil model">−</button><button id="zoomIn" class="square" aria-label="Perbesar model">+</button></div>
         </div>
         <div id="mechanicalControls" class="control-dock">
@@ -100,7 +101,7 @@
     <div class="drawer-head"><div class="drawer-brand"><img src="assets/logo-mark.png" width="42" height="42" alt=""><div><h2 id="menuTitle">UkurLab <span>3D</span></h2><p>Ruang praktik</p></div></div><button id="closeMenu" class="close" aria-label="Tutup menu">×</button></div>
     <div class="drawer-body">
       <section id="toolSection" class="drawer-section"><h3>Alat ukur</h3><div class="tool-list">
-        <button data-tool="caliper" class="tool active" aria-pressed="true"><span class="tool-mark"><img src="assets/tools/caliper.png" width="56" height="42" alt="" loading="lazy"></span><span><strong>Jangka sorong</strong><small>Luar, dalam, kedalaman · 0–150 mm</small></span></button>
+        <button data-tool="caliper" class="tool active" aria-pressed="true"><span class="tool-mark"><img src="assets/tools/caliper.png?v=2.4.0" width="56" height="42" alt="" loading="lazy"></span><span><strong>Jangka sorong</strong><small>Luar, dalam, kedalaman · 0–150 mm</small></span></button>
         <button data-tool="micrometer" class="tool" aria-pressed="false"><span class="tool-mark"><img src="assets/tools/micrometer.png" width="56" height="42" alt="" loading="lazy"></span><span><strong>Mikrometer sekrup</strong><small>0–25 mm</small></span></button>
         <button data-tool="dial" class="tool" aria-pressed="false"><span class="tool-mark"><img src="assets/tools/dial.png" width="56" height="42" alt="" loading="lazy"></span><span><strong>Dial indikator</strong><small>Runout dan simpangan</small></span></button>
         <button data-tool="analog" class="tool" aria-pressed="false"><span class="tool-mark"><img src="assets/tools/analog.png" width="56" height="42" alt="" loading="lazy"></span><span><strong>AVO meter analog</strong><small>V, mA, Ω</small></span></button>
@@ -125,7 +126,7 @@
         <button class="light-button" id="ohmZeroBtn" hidden>Kalibrasi 0 Ω (probe singkat)</button>
         <p>Probe hitam selalu di COM. Semua rangkaian adalah simulasi tegangan rendah, bukan panduan kerja pada listrik jaringan.</p>
       </section>
-      <p class="version">Versi 2.2 · Progres latihan tersimpan pada perangkat</p>
+      <p class="version">Versi 2.4 · Progres latihan tersimpan pada perangkat</p>
     </div>
     <div class="drawer-footer"><button class="light-button" id="helpBtn">Panduan</button><button class="primary-button" id="applyBtn">Kembali ke simulator</button></div>
   </dialog>
@@ -135,6 +136,6 @@
     <form id="valueForm" class="modal-body"><label for="exactValue">Nilai bukaan / pembacaan</label><div class="answer-box"><input id="exactValue" type="text" inputmode="decimal" autocomplete="off" required><strong>mm</strong></div><p id="exactRange"></p><p class="value-error" id="exactError" role="alert" hidden></p><div class="value-actions"><button type="button" class="light-button" id="cancelValue">Batal</button><button type="submit" class="primary-button">Terapkan</button></div></form>
   </dialog>
   <div class="toast" id="toast" role="status" hidden></div>
-  <script type="module" src="js/app.js?v=2.2.0"></script>
+  <script type="module" src="js/app.js?v=2.4.0"></script>
 </body>
 </html>

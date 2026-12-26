@@ -6,7 +6,7 @@ import * as THREE from '../vendor/three.module.min.js';
 // Minimal canvas interface used by the 3D scale textures. Tests don't need WebGL or external libraries.
 const ctx=new Proxy({}, {get(o,k){if(k==='createLinearGradient')return ()=>({addColorStop(){}});return ()=>{};},set(){return true;}});
 globalThis.document={createElement(){return {width:0,height:0,getContext(){return ctx;}};}};
-const {createInstrumentModel,CALIPER_BEAM_END}=await import('../js/model.js');
+const {createInstrumentModel,CALIPER_BEAM_END,CALIPER_INSIDE_X,CALIPER_INSIDE_Y}=await import('../js/model.js');
 test('Caliper specimen contact limits and all measuring modes at all resolutions',()=>{
   for(const res of TOOLS.caliper.resolutions)for(const [mode,def] of Object.entries(CALIPER_MODES)){
     assert.deepEqual(caliperTravel(mode,'none',res),{min:0,max:CALIPER_CAPACITY,contact:null});
@@ -42,9 +42,9 @@ test('Actual Three.js geometry translates outside/inside jaws and depth blade by
       const fixed=new THREE.Box3().setFromObject(outerFixed),moving=new THREE.Box3().setFromObject(outerMoving);
       assert.ok(Math.abs(fixed.max.x)<1e-6);
       assert.ok(Math.abs(moving.min.x-v/1000)<1e-5);
-      // Inside tip vertices lie at y=24, with outward-facing x=0 / x=reading.
-      const tipX=o=>{const a=o.geometry.attributes.position;let found=[];for(let i=0;i<a.count;i++){if(Math.abs(a.getY(i)-24)<1e-6&&Math.abs(a.getX(i))<1e-6)found.push(o.localToWorld(new THREE.Vector3().fromBufferAttribute(a,i)).x);}assert.ok(found.length);return found[0];};
-      assert.ok(Math.abs(tipX(innerFixed))<1e-6);assert.ok(Math.abs(tipX(innerMoving)-v/1000)<1e-5);
+      // Inside tip vertices share a real offset and translate by exactly the reading.
+      const tipX=o=>{const a=o.geometry.attributes.position;let found=[];for(let i=0;i<a.count;i++){if(Math.abs(a.getY(i)-CALIPER_INSIDE_Y)<1e-6&&Math.abs(a.getX(i)-CALIPER_INSIDE_X)<1e-6)found.push(o.localToWorld(new THREE.Vector3().fromBufferAttribute(a,i)).x);}assert.ok(found.length);return found[0];};
+      assert.ok(Math.abs(tipX(innerFixed)-CALIPER_INSIDE_X)<1e-6);assert.ok(Math.abs(tipX(innerMoving)-CALIPER_INSIDE_X-v/1000)<1e-5);
       const rod=new THREE.Box3().setFromObject(model.rod);
       assert.ok(Math.abs(rod.max.x-(CALIPER_BEAM_END+v/1000))<1e-5);
       for(const mode of Object.keys(CALIPER_MODES)){model.setMeasurementMode(mode);model.fit();assert.ok(model.center.x+model.width/2>=rod.max.x);}
@@ -53,7 +53,7 @@ test('Actual Three.js geometry translates outside/inside jaws and depth blade by
 });
 test('Three cutaway/workpiece geometries exist and depth bottom matches blade tip',()=>{
   const model=createInstrumentModel('caliper',50);
-  for(const [mode,part,v] of [['outside','cylinder',18750],['inside','bushing',18750],['depth','blind',28750]]){
+  for(const [mode,part,v] of [['outside','cylinder',18750],['outside','tube',24750],['inside','bushing',18750],['depth','blind',28750]]){
     model.setMeasurementMode(mode);model.setSpecimen(part,v);model.setValue(v);model.root.updateMatrixWorld(true);
     const bounds=new THREE.Box3().setFromObject(model.specimen);assert.ok(!bounds.isEmpty());
     if(mode==='outside'){assert.ok(Math.abs(bounds.min.x)<1e-5);assert.ok(Math.abs(bounds.max.x-v/1000)<1e-5);}

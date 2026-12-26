@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { mm, partSize, DIAL_CONFIG } from './measurement.js';
-import {caliperPartSize,CALIPER_MODES} from './caliper.js';
+import {caliperPartSize,CALIPER_MODES} from './caliper.js?v=2.4.0';
+import {CALIPER_LAYOUT,caliperScaleSpec,mainMarks,vernierMarks} from './caliper-scale.js?v=2.4.0';
 import { drawDialFace,drawAnalogFace,drawDigitalFace } from './faces.js';
 import { defaultSetup,evaluateMeter,DEFAULT_SCENARIOS,isMeter } from './meter.js';
 
@@ -36,65 +37,142 @@ function metalFace(ctx,w,h) {
   ctx.strokeStyle='rgba(35,58,65,.06)';ctx.lineWidth=1;
   for(let y=1;y<h;y+=3){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
 }
+// Satin stainless, ground measuring inserts, and brushed slide faces: distinct surfaces.
+const calBody=new THREE.MeshStandardMaterial({color:0xb8c1c5,metalness:.72,roughness:.31});
+const calEdge=new THREE.MeshStandardMaterial({color:0xdce2e3,metalness:.82,roughness:.2});
+const calInsert=new THREE.MeshStandardMaterial({color:0x737e84,metalness:.72,roughness:.25});
+const calCollar=new THREE.MeshStandardMaterial({color:0xa0adb3,metalness:.7,roughness:.32});
+const calFastener=new THREE.MeshStandardMaterial({color:0x3b464b,metalness:.82,roughness:.25});
+const beamL=mm(CALIPER_LAYOUT.beamStart),beamR=mm(CALIPER_LAYOUT.beamEnd);
+const beamTop=mm(CALIPER_LAYOUT.beamTop),beamBottom=mm(CALIPER_LAYOUT.beamBottom);
+const beamW=beamR-beamL,beamH=beamTop-beamBottom,beamY=(beamTop+beamBottom)/2;
+const INNER_X=mm(CALIPER_LAYOUT.insideX),INNER_Y=mm(CALIPER_LAYOUT.insideY);
+const mainZ=2.89,vernierZ=3.02;
+function satinFace(ctx,w,h){
+  const g=ctx.createLinearGradient(0,0,0,h);
+  g.addColorStop(0,'#c7ced0');g.addColorStop(.13,'#e7ebec');g.addColorStop(.58,'#d6dfe0');g.addColorStop(1,'#bcc8cb');
+  ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+  for(let y=2;y<h;y+=4){ctx.strokeStyle=y%12===2?'rgba(255,255,255,.19)':'rgba(55,70,74,.075)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+}
 function caliperMainTexture() {
-  return canvasTexture(4096,230,(ctx,w,h)=>{
-    metalFace(ctx,w,h);const unit=w/222;
-    ctx.fillStyle='#23363c';ctx.strokeStyle='#23363c';ctx.textAlign='center';ctx.font='bold 47px sans-serif';ctx.lineWidth=2.8;
-    for(let i=0;i<=200;i++){const x=(i+12)*unit;const length=i%10===0?90:i%5===0?62:40;ctx.beginPath();ctx.moveTo(x,h-2);ctx.lineTo(x,h-length);ctx.stroke();if(i%10===0)ctx.fillText(String(i),x,65);}
-    ctx.textAlign='left';ctx.font='32px sans-serif';ctx.fillText('mm',13,105);
+  return canvasTexture(4096,320,(ctx,w,h)=>{
+    satinFace(ctx,w,h);const unit=w/beamW;
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle='#26343a';ctx.fillStyle='#1b282c';
+    for(const mark of mainMarks()){
+      const x=(mm(mark.x)-beamL)*unit,len=mark.major?142:mark.half?102:67;
+      ctx.lineWidth=mark.major?4.4:mark.half?3.2:2.3;ctx.beginPath();ctx.moveTo(x,h);ctx.lineTo(x,h-len);ctx.stroke();
+      if(mark.label!==null){ctx.font='600 53px Arial, sans-serif';ctx.fillText(mark.label,x,h-170);}
+    }
+    ctx.textAlign='left';ctx.font='bold 37px sans-serif';ctx.fillText('cm',unit*4,82);
+    ctx.textAlign='right';ctx.font='500 35px sans-serif';ctx.fillText('0–150 mm',w-unit*7,70);
   });
 }
-function caliperVernierTexture(res) {
-  return canvasTexture(2048,320,(ctx,w,h)=>{
-    metalFace(ctx,w,h);const divisions=1000/res,spacing=1-1/divisions,scale=w/(divisions+5),offset=1.5;
-    ctx.strokeStyle='#203540';ctx.fillStyle='#203540';ctx.lineWidth=3.5;ctx.textAlign='center';ctx.font='bold 52px sans-serif';
-    for(let i=0;i<=divisions;i++){let x=(offset+i*spacing)*scale;const lx=i%5===0?100:60;ctx.beginPath();ctx.moveTo(x,3);ctx.lineTo(x,lx);ctx.stroke();if(i===0||i===divisions||i% (divisions===50?10:5)===0)ctx.fillText(String(i),x,164);}
-    ctx.textAlign='left';ctx.font='32px sans-serif';ctx.fillText('NONIUS  '+String(res/1000).replace('.',',')+' mm',offset*scale,260);
+function caliperVernierTexture(res,spec) {
+  return canvasTexture(2048,410,(ctx,w,h)=>{
+    satinFace(ctx,w,h);const scale=w/mm(spec.width),offset=-mm(spec.left);
+    ctx.strokeStyle='#26343a';ctx.fillStyle='#202f34';ctx.textAlign='center';ctx.textBaseline='middle';
+    for(const mark of vernierMarks(res)){
+      const x=(offset+mm(mark.x))*scale;const lx=mark.major?172:107;
+      ctx.lineWidth=mark.major?4.9:3.1;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,lx);ctx.stroke();
+      if(mark.label!==null){ctx.font='600 88px Arial, sans-serif';ctx.fillText(mark.label,x,223);}
+    }
+    ctx.font='600 55px Arial, sans-serif';ctx.fillText(String(res/1000).replace('.',',')+' mm',w/2,337);
   });
 }
-// All contact planes are un-bevelled: exact x=0, x=opening, or x=beam end + opening.
-export const CALIPER_BEAM_END=210;
-const INNER_Y=24;
-function exactProfile(points,depth,mat,parent,z=0,name=''){
+// Contact coordinates remain exact, despite chamfers on the exterior faces.
+export const CALIPER_BEAM_END=beamR;
+export const CALIPER_INSIDE_X=INNER_X;
+export const CALIPER_INSIDE_Y=INNER_Y;
+function exactProfile(points,depth,mat,parent,z=0,name='',contactSide=null,bevelOverride=null){
   const shape=new THREE.Shape();shape.moveTo(...points[0]);for(const p of points.slice(1))shape.lineTo(...p);shape.closePath();
-  const g=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false,steps:1});g.translate(0,0,-depth/2);
+  const bevel=bevelOverride??(contactSide!==null ? .27 : 0);
+  const g=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:bevel>0,bevelSize:bevel,bevelThickness:bevel,bevelSegments:2,steps:1});
+  g.translate(0,0,-depth/2);
+  if(contactSide!==null){const pos=g.attributes.position;for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i);pos.setX(i,contactSide==='fixed'?Math.min(0,x):Math.max(0,x));
+  }pos.needsUpdate=true;g.computeVertexNormals();g.computeBoundingBox();}
   const m=mesh(g,mat,0,0,z,parent);m.name=name;return m;
+}
+function bezierPoints(a,b,c,d,n=15){
+  return Array.from({length:n},(_,i)=>{const t=(i+1)/n,u=1-t;return [u*u*u*a[0]+3*u*u*t*b[0]+3*u*t*t*c[0]+t*t*t*d[0],u*u*u*a[1]+3*u*u*t*b[1]+3*u*t*t*c[1]+t*t*t*d[1]];});
+}
+function caliperScrew(parent,x,y,z,r=.9){
+  const screw=mesh(new THREE.CylinderGeometry(r,r,.38,24),calFastener,x,y,z,parent);screw.rotation.x=Math.PI/2;
+  const slot=box(r*1.35,.19,.08,calEdge,x,y,z+.23,parent);slot.rotation.z=.42;
 }
 function caliperModel(res) {
   const root=new THREE.Group(),moving=new THREE.Group();root.add(moving);
-  // Main beam with a channel at the back for the sliding depth blade.
-  box(222,12,3.4,metal,99,1,.35,root).name='mainBeam';
-  labelPlane(root,222,12,99,1,2.08,caliperMainTexture());
-  box(222,2,1.6,darkMetal,99,6,-2.2,root);box(222,2,1.6,darkMetal,99,-4,-2.2,root);
-  // Outside jaws have inward flat faces. Their straight working faces coincide at zero.
-  const fixed=[[-12,7],[0,7],[0,-34],[-2,-42],[-7,-42],[-13,-21],[-15,-8],[-15,2]];
-  const slide=[[0,-5],[11,-5],[14,-16],[12,-31],[6,-42],[2,-42],[0,-34]];
-  const outerFixed=exactProfile(fixed,5.2,chrome,root,0,'outsideFixedJaw');
-  const outerMoving=exactProfile(slide,5.2,chrome,moving,0,'outsideMovingJaw');
-  // Inside jaws have outward-facing tips; offset thickness permits closed overlap.
-  const inner=[[-11,7],[-1,7],[1,15],[4.3,21.5],[3.5,25.8],[1.6,26.5],[0,24],[1.7,21.5],[-5.1,14],[-9,11]];
-  const innerFixed=exactProfile(inner,2.1,chrome,root,1.25,'insideFixedJaw');
-  const innerMoving=exactProfile(inner.map(([x,y])=>[-x,y]),2.1,chrome,moving,-1.25,'insideMovingJaw');
-  const divisions=1000/res,length=divisions+5;
-  // Slider wraps the beam; scale zero at the same x-coordinate as the travelling contact.
-  box(length,10.5,5.8,metal,length/2-1.5,-10.25,0.65,moving);
-  labelPlane(moving,length,10.5,length/2-1.5,-10.25,3.61,caliperVernierTexture(res));
-  box(length,2,6.4,metal,length/2-1.5,8.0,0,moving);
-  box(length,15,1.3,darkMetal,length/2-1.5,1.4,-3.7,moving);
-  box(length+2,2.3,6.4,darkMetal,length/2-1.5,-16.3,0,moving);
-  // Depth blade passes through the longitudinal rear slot, flush at x=210 when zeroed.
-  const rodStart=8;
-  const rod=box(CALIPER_BEAM_END-rodStart,3.25,1.25,chrome,(CALIPER_BEAM_END+rodStart)/2,1,-2.48,moving);
-  rod.name='depthBlade';
-  const lock=mesh(new THREE.CylinderGeometry(2.15,2.15,4,24),darkMetal,11,11.1,0,moving);
-  mesh(new THREE.CylinderGeometry(3,3,2.2,24),chrome,11,13.4,0,moving);
-  const thumb=mesh(new THREE.CylinderGeometry(4,4,5.5,32),darkMetal,Math.min(length-1,20),-20,0,moving);thumb.rotation.x=Math.PI/2;
-  for(let i=0;i<20;i++){const a=i*TAU/20;const m=box(.8,1.1,5.2,metal,thumb.position.x+Math.cos(a)*3.9,thumb.position.y+Math.sin(a)*3.9,0,moving);m.rotation.z=a;}
-  const word=canvasTexture(512,100,(ctx,w,h)=>{ctx.fillStyle='#233940';ctx.font='bold 53px sans-serif';ctx.textAlign='center';ctx.fillText('UKURLAB',w/2,65);});
-  labelPlane(root,15,3,184,2,-3.05,word).rotation.y=Math.PI;
-  const model={root,moving,rod,contacts:{outerFixed,outerMoving,innerFixed,innerMoving},center:new THREE.Vector3(99,-7,0),width:245,height:82,opening:0,part:'none',measurementMode:'outside',size:0,specimen:null,
+  const spec=caliperScaleSpec(res),sliderL=mm(spec.left),sliderR=mm(spec.right),sliderW=mm(spec.width),sliderX=(sliderL+sliderR)/2;
+  const sliderBottom=mm(CALIPER_LAYOUT.vernierBottom),sliderH=beamBottom-sliderBottom;
+  // Full-height steel ruler, grooved rear face, and front edges. Primary zero is x=0.
+  box(beamW,beamH,5.2,calBody,(beamL+beamR)/2,beamY,.15,root).name='mainBeam';
+  const mainFace=labelPlane(root,beamW,beamH,(beamL+beamR)/2,beamY,mainZ,caliperMainTexture());mainFace.name='mainScaleFace';
+  box(beamW,.65,.32,calEdge,(beamL+beamR)/2,beamTop-.32,2.94,root);
+  box(beamW,.28,.24,calFastener,(beamL+beamR)/2,beamBottom+.14,2.84,root);
+  box(beamW,2.4,1.3,calCollar,(beamL+beamR)/2,beamTop-1.25,-2.35,root);
+  box(beamW,2.4,1.3,calCollar,(beamL+beamR)/2,beamBottom+1.25,-2.35,root);
+  // The lower jaws are long, tapered and flat on the measuring sides, with a small relief at the root.
+  const fixed=[[-17.5,8.5],[0,8.5],[0,-8.4],[-.7,-9.5],[-.7,-12.2],[0,-12.6],[0,-43.5],[-5.8,-39.4],[-9.9,-29.5],[-15.1,-16],[-17.5,-8.2]];
+  const slide=[[0,-7.5],[18.5,-7.5],[17.1,-13],[12.4,-27],[7.1,-39.4],[0,-43.5],[0,-12.6],[.7,-12.2],[.7,-9.5]];
+  const outerFixed=exactProfile(fixed,5.15,calBody,root,0,'outsideFixedJaw','fixed');
+  const outerMoving=exactProfile(slide,5.15,calBody,moving,-.6,'outsideMovingJaw','moving');
+  // Ground inserts visually resemble the darkened contact faces of the reference tools.
+  const fixedInsert=[[-5.1,-33.4],[0,-33.4],[0,-43.2],[-4.9,-39.7]];
+  const movingInsert=[[0,-33.4],[4.9,-33.4],[4.9,-40.2],[0,-43.2]];
+  exactProfile(fixedInsert,.15,calInsert,root,2.68,'fixedJawInsert');
+  exactProfile(movingInsert,.15,calInsert,moving,2.08,'movingJawInsert');
+  // The short internal jaws curve upward on opposite sides and meet at a common offset.
+  // Unlike a crossed hook, the contact edges are at x=-7 and x=opening-7.
+  const apex=[INNER_X+.35,29.2];
+  const inner=[[-11.5,beamTop],[-11.5,12.1],[-7.9,12.1],[-7.25,15.2],[-6.62,22.3],[-6.82,24.2],[INNER_X,26],[-6.84,28.0],apex,
+    ...bezierPoints(apex,[-1.4,26.0],[.7,17.0],[.15,beamTop],18)];
+  const shortY=y=>beamTop+(y-beamTop)*.77;
+  const innerFixed=exactProfile(inner.map(([x,y])=>[x,shortY(y)]),2.55,calBody,root,1.40,'insideFixedJaw');
+  const innerMoving=exactProfile(inner.map(([x,y])=>[2*INNER_X-x,shortY(y)]),2.55,calBody,moving,-1.40,'insideMovingJaw');
+  // Tie the moving inner jaw into the carriage. The two blades are staggered in thickness.
+  exactProfile([[-14.2,beamTop],[-2.4,beamTop],[3,beamTop+2.1],[3,beamTop+.1],[-14.2,beamTop-.3]],2.4,calCollar,moving,-1.4,'innerJawBase');
+  const innerInsert=[[-6.82,24.2],[INNER_X,26],[-6.84,28],apex,[-5.25,27.9],[-5.38,24.2]];
+  exactProfile(innerInsert.map(([x,y])=>[x,shortY(y)]),.12,calInsert,root,2.73,'innerTipFixed');
+  exactProfile(innerInsert.map(([x,y])=>[2*INNER_X-x,shortY(y)]),.12,calInsert,moving,-.07,'innerTipMoving');
+  // The sliding carriage is a U-shaped wrap: upper rail, open reading window, lower nonius rail and rear plate.
+  exactProfile([[sliderL,beamBottom],[sliderR-.5,beamBottom],[sliderR,beamBottom-.6],[sliderR,sliderBottom+.7],[sliderR-.8,sliderBottom],[sliderL,sliderBottom]],4.7,calCollar,moving,.52,'vernierSlider',null,.04);
+  const vernierFace=labelPlane(moving,sliderW,sliderH,sliderX,(beamBottom+sliderBottom)/2,vernierZ,caliperVernierTexture(res,spec));vernierFace.name='vernierScaleFace';
+  box(sliderW,.35,.28,calEdge,sliderX,sliderBottom+.2,3.01,moving);
+  // The top rail is nearly flush with the main scale, so graduations remain uncovered.
+  exactProfile([[sliderL,beamTop-.1],[sliderR,beamTop-.1],[sliderR,beamTop+4.45],[sliderR-.8,beamTop+5],[sliderL+.8,beamTop+5],[sliderL,beamTop+4.4]],5.9,calCollar,moving,-.35,'carriageTop',null,.17);
+  box(sliderW-.6,.4,.24,calEdge,sliderX,beamTop+4.72,2.65,moving);
+  box(sliderW,beamH+8,1.45,calCollar,sliderX,beamY,-3.6,moving);
+  box(sliderW,2.0,5.0,calBody,sliderX,sliderBottom+.7,-.5,moving);
+  // Retaining and adjustment screws, away from scale ticks.
+  for(const x of [sliderL+3.1,sliderR-3.1])caliperScrew(moving,x,beamTop+2.25,2.76,.86);
+  for(const x of [sliderL+1.2,sliderR-1.35])caliperScrew(moving,x,sliderBottom+1.45,3.12,.62);
+  for(const y of [beamTop-3.2,beamBottom+3.2])caliperScrew(root,beamR-3.8,y,3.08,.94);
+  // Rectangular retracting depth blade, flush to the beam-end reference when closed.
+  const rodStart=sliderL+3.0,rodY=.5;
+  const rod=box(beamR-rodStart,2.9,1.5,calEdge,(beamR+rodStart)/2,rodY,-2.47,moving);rod.name='depthBlade';
+  // Locking screw is vertical, with a knurled head; the thumb wheel is partly recessed.
+  const lockX=sliderX;
+  mesh(new THREE.CylinderGeometry(1.75,1.75,3.3,24),calFastener,lockX,beamTop+5.5,0,moving);
+  mesh(new THREE.CylinderGeometry(3.0,3.0,3.0,40),calInsert,lockX,beamTop+8.5,0,moving);
+  for(let i=0;i<28;i++){const a=i*TAU/28;const ridge=box(.34,2.8,.37,calEdge,lockX+Math.cos(a)*2.98,beamTop+8.5,Math.sin(a)*2.98,moving);ridge.rotation.y=-a;}
+  const thumbX=sliderR-5.6,thumbY=sliderBottom+.6,thumbR=4.5;
+  const thumb=mesh(new THREE.CylinderGeometry(thumbR,thumbR,4.35,48),calInsert,thumbX,thumbY,-.82,moving);thumb.rotation.x=Math.PI/2;
+  const thumbHub=mesh(new THREE.CylinderGeometry(2.95,2.95,.35,32),calBody,thumbX,thumbY,1.48,moving);thumbHub.rotation.x=Math.PI/2;
+  for(let i=0;i<30;i++){const a=i*TAU/30;const ridge=box(.43,.7,4.0,calEdge,thumbX+Math.cos(a)*4.43,thumbY+Math.sin(a)*4.43,-.82,moving);ridge.rotation.z=a;}
+  // Brand engraving on the rear, not on a measuring graduation.
+  const word=canvasTexture(512,100,(ctx,w,h)=>{ctx.fillStyle='#263940';ctx.font='600 53px sans-serif';ctx.textAlign='center';ctx.fillText('UKURLAB',w/2,65);});
+  labelPlane(root,18,3,185,2,-3.05,word).rotation.y=Math.PI;
+  const guideMat=new THREE.MeshBasicMaterial({color:0x42c7b6,depthTest:true});guideMat.userData.modelOwned=true;
+  const guides={
+    outside:[box(.48,20,.10,guideMat,-.34,-25,2.93,root),box(.48,20,.10,guideMat,.34,-25,2.93,moving)],
+    inside:[box(.52,2.15,.10,guideMat,INNER_X+.38,INNER_Y,2.78,root),box(.52,2.15,.10,guideMat,INNER_X-.38,INNER_Y,-.02,moving)],
+    depth:[box(.52,12,.10,guideMat,beamR-.33,beamY,2.26,root),box(.52,2.9,.10,guideMat,beamR-.31,rodY,-1.65,moving)]
+  };
+  for(const o of Object.values(guides).flat()){o.name='learningGuide';o.visible=false;o.renderOrder=10;}
+  const model={root,moving,rod,guides,mainFace,vernierFace,scaleSpec:spec,contacts:{outerFixed,outerMoving,innerFixed,innerMoving},center:new THREE.Vector3(99,-7,0),width:245,height:87,opening:0,part:'none',measurementMode:'outside',size:0,specimen:null,
     setValue(v){this.opening=mm(v);moving.position.x=this.opening;this.fit();},
     setMeasurementMode(mode){if(CALIPER_MODES[mode]){this.measurementMode=mode;this.fit();}},
+    setGuides(show,contact){guideMat.color.setHex(contact?0x54dc97:0x44c9bb);for(const [mode,objects] of Object.entries(guides))for(const o of objects)o.visible=!!show&&mode===this.measurementMode;},
     setSpecimen(part,size){
       if(this.specimen){root.remove(this.specimen);disposeGroup(this.specimen);this.specimen=null;}
       this.part=part;this.size=mm(size||0);
@@ -102,14 +180,14 @@ function caliperModel(res) {
       this.fit();
     },
     fit(focus=false){
-      const v=this.opening,s=this.size||0,depth=this.measurementMode==='depth',inside=this.measurementMode==='inside';
-      let left=-17,right=CALIPER_BEAM_END+Math.max(v,depth&&this.specimen?s+5:0),top=30,bottom=-46;
-      if(!inside&&!depth&&this.specimen&&this.part==='cylinder')bottom=Math.min(bottom,-29.5-s/2-3);
+      const v=this.opening,s=this.size||0,depth=this.measurementMode==='depth',inside=this.measurementMode==='inside',round=['cylinder','tube'].includes(this.part);
+      let left=beamL-3,right=beamR+Math.max(v,depth&&this.specimen?s+5:0),top=33,bottom=-47;
+      if(!inside&&!depth&&this.specimen&&round)bottom=Math.min(bottom,-29.5-s/2-3);
       if(inside&&this.specimen)top=Math.max(top,INNER_Y+s/2+7);
       if(focus){
-        if(depth){left=CALIPER_BEAM_END-23;right=CALIPER_BEAM_END+Math.max(v,s)+10;top=22;bottom=-20;}
-        else if(inside){left=-24;right=Math.max(v,s)+24;top=Math.max(38,INNER_Y+s/2+7);bottom=2;}
-        else{left=-19;right=Math.max(v,s)+19;top=9;bottom=Math.min(-46,-29.5-(this.part==='cylinder'?s/2:8)-4);}
+        if(depth){left=beamR-24;right=beamR+Math.max(v,s)+10;top=20;bottom=-20;}
+        else if(inside){left=beamL-5;right=Math.max(v+sliderR,s+INNER_X)+8;top=Math.max(38,INNER_Y+s/2+7);bottom=sliderBottom-4;}
+        else{left=beamL-5;right=Math.max(v+sliderR,s)+8;top=beamTop+12;bottom=Math.min(-47,-29.5-(round?s/2:8)-4);}
       }
       this.center.set((left+right)/2,(top+bottom)/2,0);this.width=right-left+7;this.height=top-bottom+7;
     }
@@ -126,18 +204,23 @@ function ringSector(radius,wall,start,end,depth,z,parent,x,y){
 function caliperSpecimen(mode,part,size){
   const group=new THREE.Group();group.name='workpiece_'+mode;
   if(mode==='outside'){
-    if(part==='cylinder'){const o=mesh(new THREE.CylinderGeometry(size/2,size/2,8,64),specimenMaterial,size/2,-29.5,0,group);o.rotation.x=Math.PI/2;}
-    else box(size,part==='plate'?7:Math.min(22,Math.max(9,size*.65)),8,specimenMaterial,size/2,-23,0,group);
+    if(part==='cylinder'){const o=mesh(new THREE.CylinderGeometry(size/2,size/2,10,96),specimenMaterial,size/2,-29.5,0,group);o.rotation.x=Math.PI/2;}
+    else if(part==='tube'){
+      const r=size/2,shape=new THREE.Shape();shape.absarc(0,0,r,0,TAU,false);
+      const hole=new THREE.Path();hole.absarc(0,0,r*.58,0,TAU,true);shape.holes.push(hole);
+      const g=new THREE.ExtrudeGeometry(shape,{depth:12,bevelEnabled:false,curveSegments:48});g.translate(0,0,-6);
+      mesh(g,specimenMaterial,r,-29.5,0,group);
+    }else box(size,part==='plate'?7:Math.min(22,Math.max(9,size*.65)),8,specimenMaterial,size/2,-23,0,group);
   }else if(mode==='inside'){
     // Sectioned ring: intact back annulus behind the offset jaws plus two real opposing
     // arc contact surfaces at the working plane. This exposes the tips, not a solid disk.
-    const r=size/2,wall=part==='ring'?3:part==='bushing'?4:5;
+    const r=size/2,wall=part==='ring'?3:part==='bushing'?4:5,centerX=INNER_X+r;
     const shape=new THREE.Shape();shape.absarc(0,0,r+wall,0,TAU,false);
     const hole=new THREE.Path();hole.absarc(0,0,r,0,TAU,true);shape.holes.push(hole);
-    mesh(new THREE.ExtrudeGeometry(shape,{depth:1.8,bevelEnabled:false,curveSegments:48}),specimenMaterial,r,INNER_Y,-6.1,group);
-    // Side arcs are tangent to x=0 and x=size at y=INNER_Y.
-    ringSector(r,wall,-.15,.15,6.9,-4.3,group,r,INNER_Y);
-    ringSector(r,wall,Math.PI-.15,Math.PI+.15,6.9,-4.3,group,r,INNER_Y);
+    mesh(new THREE.ExtrudeGeometry(shape,{depth:1.8,bevelEnabled:false,curveSegments:48}),specimenMaterial,centerX,INNER_Y,-6.1,group);
+    // Side arcs are tangent to x=INNER_X and x=INNER_X+size at y=INNER_Y.
+    ringSector(r,wall,-.15,.15,6.9,-4.3,group,centerX,INNER_Y);
+    ringSector(r,wall,Math.PI-.15,Math.PI+.15,6.9,-4.3,group,centerX,INNER_Y);
   }else{
     const start=CALIPER_BEAM_END,wall=5;
     // Section of a blind bore: mouth at x=beam end and bottom at x=beam end+size.
@@ -287,15 +370,17 @@ function meterModel(tool){
   const setup=defaultSetup(tool);model.setMeter(evaluateMeter(tool,DEFAULT_SCENARIOS.vdc,setup),setup);return model;
 }
 export function createInstrumentModel(tool,resolution){
-  if(tool==='caliper')return caliperModel(resolution);
-  if(tool==='micrometer')return microModel(resolution);
-  if(tool==='dial')return dialModel(resolution);
-  if(isMeter(tool))return meterModel(tool);
-  throw new Error('Alat ukur tidak dikenal');
+  const model=tool==='caliper'?caliperModel(resolution):tool==='micrometer'?microModel(resolution):tool==='dial'?dialModel(resolution):isMeter(tool)?meterModel(tool):null;
+  if(!model)throw new Error('Alat ukur tidak dikenal');
+  model.root.name='instrument:'+tool;model.root.userData.instrument=tool;return model;
 }
 function disposeGroup(group) {
-  if (!group) return;
-  group.traverse(o=>{if(o.isMesh){o.geometry?.dispose();const m=o.material;if(m&&m.map){m.map.dispose();m.dispose();}}});
+  if(!group)return;
+  const materials=new Set(),textures=new Set();
+  group.traverse(o=>{if(o.isMesh){o.geometry?.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material]){
+    if(!m)continue;if(m.map)textures.add(m.map);if(m.map||m.userData?.modelOwned)materials.add(m);
+  }}});
+  for(const t of textures)t.dispose();for(const m of materials)m.dispose();
 }
 function makeEnvironment(renderer) {
   const scene=new THREE.Scene(); scene.background=new THREE.Color(0x899ba3);
@@ -303,93 +388,152 @@ function makeEnvironment(renderer) {
   mk(-80,90,120,160,115,0xffffff);mk(110,-20,22,90,100,0xd6f4ff);mk(10,-100,60,135,40,0xa4bdca);mk(-110,5,-60,90,150,0xf4fbff);
   const pmrem=new THREE.PMREMGenerator(renderer);const target=pmrem.fromScene(scene,.08);pmrem.dispose();scene.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});return target;
 }
+// One renderer, one instrument layer. All UI updates arrive as a complete snapshot.
 export class InstrumentView {
-  constructor(host,onDrag) {
-    this.host=host;this.onDrag=onDrag;this.mode='move';this.zoom=1;this.azimuth=0;this.elevation=.07;this.value=0;this.pointers=new Map();
-    this.scene=new THREE.Scene();
-    this.renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'});this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));this.renderer.setClearColor(0x000000,0);this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.14;
-    this.host.appendChild(this.renderer.domElement);this.renderer.domElement.setAttribute('aria-hidden','true');
-    this.renderer.domElement.addEventListener('webglcontextlost',e=>{
-      e.preventDefault();this.renderer.domElement.hidden=true;
-      const fallback=document.getElementById('sceneFallback');
-      if(fallback){fallback.src='assets/preview/'+(this.tool==='caliper'?'caliper-'+(this.caliperMode||'outside'):this.tool)+'.webp';fallback.hidden=false;}
-      document.getElementById('webglMessage')?.removeAttribute('hidden');
-    });
-    this.renderer.domElement.addEventListener('webglcontextrestored',()=>{
-      this.renderer.domElement.hidden=false;document.getElementById('sceneFallback')?.setAttribute('hidden','');
-      document.getElementById('webglMessage')?.setAttribute('hidden','');this.resize();
-    });
-    this.camera=new THREE.OrthographicCamera(-100,100,60,-60,.1,1500);
-    this.environment=makeEnvironment(this.renderer);this.scene.environment=this.environment.texture;this.scene.environmentIntensity=.85;
-    this.scene.add(new THREE.HemisphereLight(0xdaefff,0x688087,2.1));
-    const key=new THREE.DirectionalLight(0xf3fcff,2.9);key.position.set(-55,100,180);this.scene.add(key);
-    const fill=new THREE.DirectionalLight(0xb3e6e4,1.35);fill.position.set(100,-100,30);this.scene.add(fill);
-    this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(host);
-    this.attachControls();
+  constructor(host,onDrag,{mount=host,renderer=null,environmentFactory=makeEnvironment,onAvailability=()=>{}}={}){
+    this.host=host;this.mount=mount;this.onDrag=onDrag;this.onAvailability=onAvailability;
+    this.mode='move';this.zoom=1;this.azimuth=0;this.elevation=.07;this.value=0;this.pointers=new Map();
+    this.ready=false;this.contextLost=false;this.model=null;this.tool=null;this.focusCaliper=false;
+    this.scene=new THREE.Scene();this.layer=new THREE.Group();this.layer.name='active-instrument-layer';this.scene.add(this.layer);
+    this.renderer=renderer||new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'});
+    this.abort=new AbortController();
+    try{
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));this.renderer.setClearColor(0x000000,0);
+      this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.04;
+      this.camera=new THREE.OrthographicCamera(-100,100,60,-60,.1,1500);
+      this.environment=environmentFactory(this.renderer);this.scene.environment=this.environment?.texture||null;this.scene.environmentIntensity=.9;
+      this.scene.add(new THREE.HemisphereLight(0xdaefff,0x688087,2.0));
+      const key=new THREE.DirectionalLight(0xf3fcff,2.9);key.position.set(-55,100,180);this.scene.add(key);
+      const fill=new THREE.DirectionalLight(0xb3e6e4,1.35);fill.position.set(100,-100,30);this.scene.add(fill);
+      this.canvas=this.renderer.domElement;this.canvas.hidden=true;this.canvas.setAttribute('aria-hidden','true');this.mount.appendChild(this.canvas);
+      this.canvas.addEventListener('webglcontextlost',e=>{
+        e.preventDefault();this.contextLost=true;this.canvas.hidden=true;this.report(false,'context-lost');
+      },{signal:this.abort.signal});
+      this.canvas.addEventListener('webglcontextrestored',()=>{
+        this.contextLost=false;
+        if(!this.model&&this.snapshot)this.applySnapshot(this.snapshot);else this.resize();
+      },{signal:this.abort.signal});
+      this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(host);this.attachControls();
+    }catch(error){this.dispose();throw error;}
   }
-  setTool(tool,resolution) {
-    if(this.model){this.scene.remove(this.model.root);disposeGroup(this.model.root);}
-    this.tool=tool;this.resolution=resolution;this.model=createInstrumentModel(tool,resolution);this.scene.add(this.model.root);this.specimen=null;this.part=null;this.focusCaliper=false;this.caliperMode=null;
-    this.front();this.setValue(0);
+  report(ready,reason=''){
+    const before=this.ready;this.ready=ready;
+    if(this.canvas)this.canvas.hidden=!ready;
+    if(before!==ready||this.reportedTool!==this.tool||this.reportedReason!==reason){
+      this.reportedTool=this.tool;this.reportedReason=reason;this.onAvailability({ready,tool:this.tool,reason});
+    }
+  }
+  clearModel({report=false}={}){
+    // Clear pixels and every old root even if model construction or rendering previously threw.
+    if(this.canvas)this.canvas.hidden=true;
+    this.ready=false;
+    const oldRoots=[...this.layer.children];this.layer.clear();
+    for(const child of oldRoots)try{disposeGroup(child);}catch(error){console.warn('Pelepasan aset 3D:',error);}
+    this.model=null;this.specimen=null;this.part=null;this.partSizeOverride=null;this.caliperMode=null;
+    this.pointers.clear();this.pinched=false;this.host.classList.remove('dragging');
+    try{if(!this.contextLost)this.renderer.clear(true,true,true);}catch{}
+    if(report)this.report(false,'cleared');
+  }
+  setTool(tool,resolution){
+    this.clearModel();this.tool=tool;this.resolution=resolution;
+    this.focusCaliper=false;this.zoom=1;this.azimuth=.045;this.elevation=.095;
+    this.model=createInstrumentModel(tool,resolution);
+    this.layer.add(this.model.root);
   }
   setCaliperMode(mode){
     if(this.tool!=='caliper'||!this.model||this.caliperMode===mode)return;
-    this.caliperMode=mode;this.part=null;this.model.setMeasurementMode(mode);this.front();
+    this.caliperMode=mode;this.part=null;this.model.setMeasurementMode(mode);
+    // Start close to the relevant contact, especially for small screens. Full view remains one tap away.
+    this.focusCaliper=mode!=='outside'||this.host.clientWidth<620;
+    this.zoom=1;this.azimuth=this.focusCaliper?0:.045;this.elevation=this.focusCaliper ? .045 : .095;
   }
-  setPart(part,overrideSize=null) {
+  setPart(part,overrideSize=null){
     if(!this.model||!['caliper','micrometer'].includes(this.tool))return;
     if(this.part===part&&this.partSizeOverride===overrideSize)return;
     if(this.tool==='caliper'){
-      this.part=part;this.partSizeOverride=overrideSize;
       this.model.setSpecimen(part,caliperPartSize(part,this.resolution,overrideSize));
-      this.resize();return;
+    }else{
+      if(this.specimen){this.model.root.remove(this.specimen);this.specimen.geometry.dispose();this.specimen=null;}
+      if(part!=='none'){
+        const s=mm(overrideSize??partSize(part,this.tool,this.resolution));
+        if(part==='cylinder'){this.specimen=mesh(new THREE.CylinderGeometry(s/2,s/2,4,48),specimenMaterial,s/2,0,0,this.model.root);this.specimen.rotation.x=Math.PI/2;}
+        else this.specimen=box(s,part==='plate'?12:Math.min(12,Math.max(5,s*.7)),5,specimenMaterial,s/2,0,0,this.model.root);
+      }
     }
-    if(this.specimen){this.model.root.remove(this.specimen);this.specimen.geometry.dispose();this.specimen=null;}
     this.part=part;this.partSizeOverride=overrideSize;
-    if(part!=='none'){
-      const s=mm(overrideSize??partSize(part,this.tool,this.resolution));const cal=this.tool==='caliper';const y=cal?-22:0;
-      if(part==='cylinder'){this.specimen=mesh(new THREE.CylinderGeometry(s/2,s/2,cal?8:4,48),specimenMaterial,s/2,y,0,this.model.root);this.specimen.rotation.x=Math.PI/2;}
-      else {this.specimen=box(s,part==='plate'?(cal?20:12):(cal?Math.min(21,Math.max(9,s*.65)):Math.min(12,Math.max(5,s*.7))),cal?8:5,specimenMaterial,s/2,y,0,this.model.root);}
-    }
-    this.render();
   }
-  setValue(value){this.value=value;if(this.model){this.model.setValue(value);if(this.tool==='caliper')this.resize();else this.render();}}
-  setMeter(result,setup){this.model?.setMeter?.(result,setup);this.render();}
-  setAngle(angle){this.model?.setAngle?.(angle);this.render();}
-  front(){this.azimuth=0;this.elevation=.045;this.zoom=1;this.focusCaliper=false;this.resize();}
-  toggleFocusCaliper(){if(this.tool!=='caliper')return false;this.focusCaliper=!this.focusCaliper;this.azimuth=0;this.elevation=.045;this.zoom=1;this.resize();return this.focusCaliper;}
+  applySnapshot(snapshot){
+    this.snapshot=snapshot;
+    const {tool,resolution,method,part='none',specimenSize=null,value=0,result,setup,angle=0,guides=false,touching=false}=snapshot;
+    try{
+      if(!this.model||this.tool!==tool||this.resolution!==resolution)this.setTool(tool,resolution);
+      if(tool==='caliper')this.setCaliperMode(method);
+      this.value=value;
+      if(isMeter(tool))this.model.setMeter(result,setup);
+      else{
+        this.model.setValue(value);this.setPart(part,specimenSize);
+        if(tool==='dial')this.model.setAngle(angle);
+        if(tool==='caliper')this.model.setGuides(guides,touching);
+      }
+      if(this.contextLost){this.report(false,'context-lost');return false;}
+      this.resize();return this.ready;
+    }catch(error){
+      this.clearModel();this.report(false,'model-error');console.warn('Model '+tool+' gagal diperbarui:',error);return false;
+    }
+  }
+  front(){this.azimuth=0;this.elevation=0;this.zoom=1;this.focusCaliper=false;this.resize();}
+  toggleFocusCaliper(){
+    if(this.tool!=='caliper'||!this.model)return false;
+    this.focusCaliper=!this.focusCaliper;this.azimuth=0;this.elevation=this.focusCaliper ? .045 : 0;this.zoom=1;this.resize();return this.focusCaliper;
+  }
   setMode(mode){this.mode=mode;this.host.classList.toggle('orbit',mode==='orbit');}
   changeZoom(factor){this.zoom=THREE.MathUtils.clamp(this.zoom*factor,.7,4);this.resize();}
   resize(){
-    if(!this.model)return;const {width,height}=this.host.getBoundingClientRect();if(width<=0||height<=0)return;
-    if(this.tool==='caliper')this.model.fit(this.focusCaliper);
-    const aspect=width/height,viewWidth=Math.max(this.model.width,this.model.height*aspect)*1.04/this.zoom,viewHeight=viewWidth/aspect;
-    this.viewWidth=viewWidth;this.camera.left=-viewWidth/2;this.camera.right=viewWidth/2;this.camera.top=viewHeight/2;this.camera.bottom=-viewHeight/2;this.camera.updateProjectionMatrix();
-    if(this.lastWidth!==width||this.lastHeight!==height){this.renderer.setSize(width,height,false);this.lastWidth=width;this.lastHeight=height;}this.render();
+    if(!this.model||this.contextLost)return;
+    const {width,height}=this.host.getBoundingClientRect();if(width<=0||height<=0){this.report(false,'not-visible');return;}
+    try{
+      if(this.tool==='caliper')this.model.fit(this.focusCaliper);
+      const aspect=width/height,padding=this.tool==='caliper'&&this.focusCaliper?1.13:1.065,
+        viewWidth=Math.max(this.model.width,this.model.height*aspect)*padding/this.zoom,viewHeight=viewWidth/aspect;
+      this.viewWidth=viewWidth;this.camera.left=-viewWidth/2;this.camera.right=viewWidth/2;this.camera.top=viewHeight/2;this.camera.bottom=-viewHeight/2;this.camera.updateProjectionMatrix();
+      if(this.lastWidth!==width||this.lastHeight!==height){this.renderer.setSize(width,height,false);this.lastWidth=width;this.lastHeight=height;}
+      this.render();
+    }catch(error){this.clearModel();this.report(false,'render-error');console.warn('Area 3D gagal:',error);}
   }
   render(){
-    if(!this.model)return;const c=this.model.center,dist=400;
-    this.camera.position.set(c.x+Math.sin(this.azimuth)*Math.cos(this.elevation)*dist,c.y+Math.sin(this.elevation)*dist,c.z+Math.cos(this.azimuth)*Math.cos(this.elevation)*dist);
-    this.camera.lookAt(c);this.renderer.render(this.scene,this.camera);
+    if(!this.model||this.contextLost)return;
+    if(this.layer.children.length!==1||this.layer.children[0]!==this.model.root||this.model.root.userData.instrument!==this.tool){
+      this.clearModel();this.report(false,'instrument-mismatch');return;
+    }
+    try{
+      const c=this.model.center,dist=400;
+      this.camera.position.set(c.x+Math.sin(this.azimuth)*Math.cos(this.elevation)*dist,c.y+Math.sin(this.elevation)*dist,c.z+Math.cos(this.azimuth)*Math.cos(this.elevation)*dist);
+      this.camera.lookAt(c);this.renderer.render(this.scene,this.camera);this.report(true);
+    }catch(error){this.clearModel();this.report(false,'render-error');console.warn('Render '+this.tool+' gagal:',error);}
+  }
+  dispose(){
+    this.abort?.abort();this.resizeObserver?.disconnect();this.clearModel();
+    this.environment?.dispose();this.renderer?.dispose();this.canvas?.remove();this.ready=false;
   }
   attachControls(){
-    const h=this.host;
+    const h=this.host,opts={signal:this.abort.signal};
     h.addEventListener('pointerdown',e=>{
-      if(e.button!==0&&e.pointerType==='mouse')return;
+      if(!this.ready||(e.button!==0&&e.pointerType==='mouse'))return;
       h.setPointerCapture(e.pointerId);this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});h.classList.add('dragging');
       if(this.pointers.size===1)this.dragStartValue=this.value;
       if(this.pointers.size===2){this.pinched=true;const [a,b]=this.pointers.values();this.lastDistance=Math.hypot(a.x-b.x,a.y-b.y);}
-    });
+    },opts);
     h.addEventListener('pointermove',e=>{
+      if(!this.ready)return;
       const prev=this.pointers.get(e.pointerId);if(!prev)return;
       const dx=e.clientX-prev.x,dy=e.clientY-prev.y;this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
       if(this.pointers.size===2){const [a,b]=this.pointers.values();const dist=Math.hypot(a.x-b.x,a.y-b.y);if(this.lastDistance>0)this.changeZoom(dist/this.lastDistance);this.lastDistance=dist;return;}
       if(this.pinched)return;
       if(this.mode==='orbit'){this.azimuth-=dx*.009;this.elevation=THREE.MathUtils.clamp(this.elevation+dy*.008,-1.15,1.15);this.render();}
       else if(this.mode==='move'){const axis=this.tool==='dial'&&e.pointerType==='mouse'?-dy:dx;const delta=axis*this.viewWidth/Math.max(h.clientWidth,1)*1000;this.dragStartValue+=delta;this.onDrag(this.dragStartValue);}
-    });
+    },opts);
     const end=e=>{this.pointers.delete(e.pointerId);if(!this.pointers.size){this.pinched=false;h.classList.remove('dragging');}};
-    h.addEventListener('pointerup',end);h.addEventListener('pointercancel',end);h.addEventListener('lostpointercapture',end);
-    h.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();this.changeZoom(e.deltaY<0?1.1:1/1.1);},{passive:false});
+    for(const event of ['pointerup','pointercancel','lostpointercapture'])h.addEventListener(event,end,opts);
+    h.addEventListener('wheel',e=>{if(!this.ready||(!e.ctrlKey&&!e.metaKey))return;e.preventDefault();this.changeZoom(e.deltaY<0?1.1:1/1.1);},{passive:false,signal:this.abort.signal});
   }
 }

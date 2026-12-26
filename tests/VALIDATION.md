@@ -24,3 +24,19 @@ Seluruh ID kontrol dan sintaks modul diperiksa. Executable browser Chromium tida
 - 14 kelompok tes otomatis lulus. Empat tes baru mencakup batas kontak untuk seluruh metode dan resolusi, 9.000 soal acak jangka sorong, koordinat geometri Three.js pada nol dan bukaan hingga kapasitas maksimum, serta geometri spesimen luar/dalam/kedalaman. Tes mengukur bidang sentuh aktual dari vertex/Box3 model, bukan hanya rumus.
 - Pengujian alur UI dengan DOM tiruan dan Canvas mencakup pergantian metode, pilihan benda, pembatas gerak, input nilai presisi, kontak otomatis, nolkan, soal dan inspeksi tiap metode, pergantian alat, dan fallback.
 - Empat render (tiga metode pada posisi kontak dan posisi nol) diekspor dari geometri Three.js asli dan diperiksa secara visual menggunakan Blender. Browser lokal dengan WebGL masih belum tersedia; uji interaksi drag dan layout responsif langsung pada perangkat nyata tetap perlu dilakukan setelah deploy.
+
+# Validasi v2.3.0
+
+- 20 kelompok tes lulus, termasuk seluruh tes perhitungan dan koordinat kontak sebelumnya.
+- Regresi model: pergantian lima alat berulang (20 kali, ditambah pergantian metode jangka sorong) menggunakan geometri Three.js aktual, layer scene nyata, renderer penguji, dan satu canvas tiruan. Setiap frame yang berhasil memiliki tepat satu root alat aktif; root lama terlepas.
+- Injeksi kegagalan render dan pembuatan spesimen, kehilangan/pemulihan konteks WebGL, serta perpindahan alat saat konteks hilang: tampilan lama tidak digunakan dan pemulihan mengikuti alat yang terakhir dipilih.
+- Regresi UI dengan DOM tiruan: tombol khusus jangka sorong hanya aktif ketika sesuai, pemilihan pada Belajar/Latihan, batas kontak, dan penolakan kejadian load pratinjau yang terlambat.
+- Empat render geometri baru diproduksi dengan Blender; bentuk tiga metode dan posisi nol diperiksa. Browser Chromium lokal tidak tersedia, jadi pengujian grafis/interaksi pada WebGL browser produksi masih perlu dilakukan setelah deployment.
+
+
+# Validasi v2.4.0
+
+- 23 kelompok tes otomatis lulus. Uji semua 12.003 posisi valid (termasuk nol dan 150 mm) pada 0,1/0,05/0,02 mm membuktikan kesesuaian matematis pembacaan dan perimpitan garis; jika nilai bulat, nol dan garis terakhir berimpit, sehingga nol dipakai sebagai indeks kanonik.
+- Koordinat garis pada tekstur Canvas aktual, ukuran bidang 3D, pergerakan rumah nonius, sambungan skala dan titik kontak diuji langsung terhadap koordinat mikrometer. Raycast tampak depan memastikan garis tidak tertutup rahang/rumah geser pada titik nol, bukaan menengah dan 150 mm.
+- Uji 9.000 soal acak, geometri benda pipa, dan seluruh regresi perpindahan lima alat tetap lulus.
+- Empat pratinjau (tiga cara ukur dan rahang tertutup) dirender dari mesh dan tekstur aktual menggunakan Blender. Uji WebGL browser dan perangkat sentuh nyata belum dilakukan karena executable browser lokal tidak tersedia.
