@@ -52,7 +52,7 @@ function setView(mode){
   if(mode==='move'&&(!learn()||electrical()||runout()))mode='orbit';
   viewMode=mode;view?.setMode(mode);
   for(const [id,on] of [['moveBtn',mode==='move'],['orbitBtn',mode==='orbit']]){$(id).classList.toggle('active',on);$(id).setAttribute('aria-pressed',String(on));}
-  $('stageHint').textContent=mode==='move'?(dial()?'Geser model ke atas atau bawah untuk menggerakkan plunger.':state.tool==='caliper'?'Geser model ke kiri atau kanan untuk mengatur rahang.':'Geser untuk mengatur spindle dan skala putar.'):'Seret untuk melihat sudut lain. Cubit atau gunakan +/− untuk zoom.';
+  $('stageHint').textContent=mode==='move'?(dial()?'Geser model untuk mengatur plunger, atau gunakan slider.':state.tool==='caliper'?'Geser rahang ke kiri/kanan, atau gunakan pengatur bukaan.':'Geser untuk mengatur spindle, atau gunakan slider.'):'Seret untuk memutar alat. Gunakan +/− atau Ctrl + gulir untuk zoom.';
   if(!learn()&&!runout()&&!electrical())$('stageHint').textContent='Bukaan alat terkunci pada soal. Perbesar skala untuk membaca.';
 }
 function currentToolDefault(){
@@ -119,6 +119,8 @@ function newQuestion(increment=true){
 function changeTool(tool){
   if(!TOOLS[tool]||state.tool===tool){closeMenu();return;}
   state.tool=tool;state.res=TOOLS[tool].defaultResolution||0;state.question=1;
+  if(state.scaleZoom){state.scaleZoom=false;scale.setZoom(false);$('scaleZoomBtn').textContent='Perbesar';$('scaleZoomBtn').setAttribute('aria-pressed','false');}
+  $('scaleScroll').scrollLeft=0;
   if(learn())learningSetup();else newQuestion(false);
   configure(true);closeMenu();
 }
@@ -203,11 +205,15 @@ function changeConfiguration(key,value){
 function configure(rebuild=true){
   const t=state.tool,tool=TOOLS[t],meter=electrical(),isD=dial();
   $('headerTool').textContent=$('stageTitle').textContent=tool.name;
-  $('headerMode').textContent=(learn()?'Belajar':'Latihan')+' · '+levelName[state.level];
+  $('headerMode').textContent=$('stageModeLabel').textContent=(learn()?'Belajar':'Latihan')+' · '+levelName[state.level];
   $('workspace').dataset.orientation=(meter||isD)?'portrait':'wide';
   $('stageSubtitle').textContent=meter?(t==='analog'?'Jarum analog · skala linear dan Ω':'Digital 1999 count · pembacaan sesuai rentang'):'0–'+mm(cap())+' mm · Resolusi '+resolutionText()+' mm';
   $('scaleSubtitle').textContent=t==='caliper'?'Skala utama dan nonius':t==='micrometer'?'Skala utama dan putar'+(state.res===1?' + nonius':''):isD?'Jarum utama dan penghitung putaran':t==='analog'?'Skala V / mA dan Ω':'Layar digital';
   $('stageReading').hidden=!learn();$('learnPanel').hidden=!learn();$('quizPanel').hidden=learn();
+  $('stageValueBtn').disabled=!learn()||meter||runout();
+  $('stageValueBtn').title=$('stageValueBtn').disabled?'Hasil pembacaan':'Atur nilai ukur secara tepat';
+  $('stageValueBtn').setAttribute('aria-label',$('stageValueBtn').title);
+  if(webglUnavailable||!$('sceneFallback').hidden){$('sceneFallback').src='assets/preview/'+t+'.webp';$('sceneFallback').hidden=false;}
   $('mechanicalControls').hidden=meter||(!learn()&&!runout());$('meterDock').hidden=!meter;$('meterCircuit').hidden=!meter;
   $('sliderGroup').hidden=runout();$('runoutControls').hidden=!runout();
   $('resetBtn').hidden=!learn();$('settingsBtn').hidden=!learn()&&runout();
@@ -331,6 +337,7 @@ function update(){
     scale.set(state.tool,state.res,state.value,show);view?.setValue(state.value);view?.setPart(state.part,state.specimenSize);if(dial())view?.setAngle(runout()?state.angle:0);
     if(learn())renderMechanicalLearning();
   }
+  syncScaleOverflow();
 }
 function reportFeedback(ok,message,count=true){
   $('feedback').hidden=false;$('feedback').className='feedback'+(ok?'':' incorrect');$('feedback').textContent=message;
@@ -369,16 +376,43 @@ function checkAnswer(e){
   const text=(ok?'Benar! ':correctAnswer?'Hasil ukur benar, keputusan belum tepat. ':'Belum tepat. ')+explain+(advanced()?' Keputusan yang tepat: '+(expectedVerdict?'lulus / normal.':'tidak lulus / tidak normal.'):'');
   reportFeedback(ok,text);
 }
-function toggleScale(){
-  state.scaleVisible=!state.scaleVisible;$('scalePanel').hidden=!state.scaleVisible;$('workspace').classList.toggle('scale-hidden',!state.scaleVisible);$('scaleToggleBtn').setAttribute('aria-pressed',String(state.scaleVisible));if(state.scaleVisible){scale.draw();if(electrical())updateCircuit();}
+function syncScaleOverflow(){
+  const panel=$('scaleScroll');$('scaleOverflow').hidden=!state.scaleVisible||panel.scrollWidth<=panel.clientWidth+2;
 }
-function toggleScaleZoom(){state.scaleZoom=!state.scaleZoom;scale.setZoom(state.scaleZoom);$('scaleZoomBtn').textContent=state.scaleZoom?'Perkecil':'Perbesar';$('scaleZoomBtn').setAttribute('aria-pressed',String(state.scaleZoom));}
-function openMenu(target){const d=$('menuDialog');if(!d.open){if(d.showModal)d.showModal();else d.setAttribute('open','');}$('menuBtn').setAttribute('aria-expanded','true');if(target)requestAnimationFrame(()=>$(target).scrollIntoView({block:'start'}));}
-function closeMenu(){const d=$('menuDialog');if(d.open){if(d.close)d.close();else d.removeAttribute('open');}$('menuBtn').setAttribute('aria-expanded','false');}
+function toggleScale(){
+  state.scaleVisible=!state.scaleVisible;$('scalePanel').hidden=!state.scaleVisible;$('workspace').classList.toggle('scale-hidden',!state.scaleVisible);$('scaleToggleBtn').setAttribute('aria-pressed',String(state.scaleVisible));
+  $('scaleToggleBtn').title=state.scaleVisible?'Sembunyikan pembesaran skala':'Tampilkan pembesaran skala';
+  $('scaleToggleBtn').setAttribute('aria-label',$('scaleToggleBtn').title);
+  if(state.scaleVisible){scale.draw();if(electrical())updateCircuit();}syncScaleOverflow();
+}
+function toggleScaleZoom(){state.scaleZoom=!state.scaleZoom;scale.setZoom(state.scaleZoom);$('scaleZoomBtn').textContent=state.scaleZoom?'Perkecil':'Perbesar';$('scaleZoomBtn').setAttribute('aria-pressed',String(state.scaleZoom));syncScaleOverflow();}
+function setMenuExpanded(on){for(const id of ['menuBtn','toolMenuBtn','stageModeBtn'])$(id).setAttribute('aria-expanded',String(on));}
+function openMenu(target='toolSection'){
+  const d=$('menuDialog');if(!d.open){if(d.showModal)d.showModal();else d.setAttribute('open','');}
+  setMenuExpanded(true);requestAnimationFrame(()=>$(target)?.scrollIntoView({block:'start'}));
+}
+function closeMenu(){const d=$('menuDialog');if(d.open){if(d.close)d.close();else d.removeAttribute('open');}setMenuExpanded(false);}
+function openExactValue(){
+  if(!learn()||electrical()||runout())return;
+  const d=$('valueDialog');$('exactValue').value=fmt(state.value);$('exactError').hidden=true;
+  $('exactRange').textContent='Rentang '+fmt(mechanicalMin())+'–'+fmt(cap())+' mm · resolusi '+resolutionText()+' mm.';
+  if(d.showModal)d.showModal();else d.setAttribute('open','');
+  requestAnimationFrame(()=>{$('exactValue').focus?.();$('exactValue').select?.();});
+}
+function closeExactValue(){const d=$('valueDialog');if(d.open){if(d.close)d.close();else d.removeAttribute('open');}}
+function submitExactValue(e){
+  e.preventDefault();if(!learn()||electrical()||runout()){closeExactValue();return;}
+  const val=parseAnswer($('exactValue').value),err=$('exactError');
+  if(val===null||val<mechanicalMin()||val>cap()){
+    err.textContent='Masukkan nilai antara '+fmt(mechanicalMin())+' dan '+fmt(cap())+' mm.';err.hidden=false;return;
+  }
+  if(val%state.res!==0){err.textContent='Nilai harus mengikuti kelipatan resolusi '+resolutionText()+' mm.';err.hidden=false;return;}
+  closeExactValue();setValue(val);
+}
 function openHelp(title,html){closeMenu();$('dialogTitle').textContent=title;$('dialogContent').innerHTML=html;const d=$('helpDialog');if(d.showModal)d.showModal();else d.setAttribute('open','');}
 function closeHelp(){const d=$('helpDialog');if(d.close)d.close();else d.removeAttribute('open');}
 function help(){
-  openHelp('Panduan UkurLab 3D','<ol><li>Buka menu ☰, pilih alat ukur dan resolusi/rentang.</li><li><strong>Dasar:</strong> kenali alat dan gunakan penuntun pembacaan pada mode Belajar.</li><li><strong>Terampil:</strong> ukur benda virtual atau rangkaian, lalu coba mode Latihan tanpa angka jawaban otomatis.</li><li><strong>Mahir:</strong> lakukan inspeksi toleransi, koreksi nol, runout, atau diagnosis rangkaian virtual.</li><li>Gunakan Atur alat atau slider untuk mengatur posisi, Putar 3D untuk sudut pandang, dan Skala untuk menampilkan atau menyembunyikan pembesaran.</li><li>Mode Layar penuh memperbesar ruang praktik. Semua latihan dicatat secara lokal pada browser.</li></ol><p>Resolusi bukan jaminan akurasi alat nyata. Simulasi memakai model ideal dan tidak menggantikan praktik kalibrasi, pengawasan guru, SOP bengkel, atau kompetensi K3.</p>');
+  openHelp('Panduan UkurLab 3D','<ol><li>Buka menu ☰, pilih alat ukur dan resolusi/rentang.</li><li><strong>Dasar:</strong> kenali alat dan gunakan penuntun pembacaan pada mode Belajar.</li><li><strong>Terampil:</strong> ukur benda virtual atau rangkaian, lalu coba mode Latihan tanpa angka jawaban otomatis.</li><li><strong>Mahir:</strong> lakukan inspeksi toleransi, koreksi nol, runout, atau diagnosis rangkaian virtual.</li><li>Gunakan Atur alat atau slider untuk mengatur posisi. Pada mode Belajar, ketuk angka hasil ukur untuk memasukkan nilai mekanik tepat sesuai resolusi. Putar 3D untuk sudut pandang, dan Skala untuk menampilkan atau menyembunyikan pembesaran.</li><li>Mode Layar penuh memperbesar ruang praktik. Semua latihan dicatat secara lokal pada browser.</li></ol><p>Resolusi bukan jaminan akurasi alat nyata. Simulasi memakai model ideal dan tidak menggantikan praktik kalibrasi, pengawasan guru, SOP bengkel, atau kompetensi K3.</p>');
 }
 function lesson(){
   const t=state.tool;
@@ -396,8 +430,9 @@ async function fullscreen(){
 }
 const press=(id,fn)=>$(id).addEventListener('click',fn);
 const change=(id,fn)=>$(id).addEventListener('change',e=>fn(e.target.value,e.target));
-press('menuBtn',()=>openMenu());press('closeMenu',closeMenu);press('applyBtn',closeMenu);press('settingsBtn',()=>openMenu('mechanicalSettings'));press('meterSetupBtn',()=>openMenu('meterSettings'));
-$('menuDialog').addEventListener('close',()=>$('menuBtn').setAttribute('aria-expanded','false'));$('menuDialog').addEventListener('click',e=>{if(e.target===$('menuDialog'))closeMenu();});
+press('menuBtn',()=>openMenu());press('toolMenuBtn',()=>openMenu('toolSection'));press('stageModeBtn',()=>openMenu('modeSection'));press('closeMenu',closeMenu);press('applyBtn',closeMenu);press('settingsBtn',()=>openMenu('mechanicalSettings'));press('meterSetupBtn',()=>openMenu('meterSettings'));
+press('stageValueBtn',openExactValue);press('closeValue',closeExactValue);press('cancelValue',closeExactValue);$('valueForm').addEventListener('submit',submitExactValue);$('valueDialog').addEventListener('click',e=>{if(e.target===$('valueDialog'))closeExactValue();});
+$('menuDialog').addEventListener('close',()=>setMenuExpanded(false));$('menuDialog').addEventListener('click',e=>{if(e.target===$('menuDialog'))closeMenu();});
 for(const b of document.querySelectorAll('[data-tool]'))b.addEventListener('click',()=>changeTool(b.dataset.tool));
 for(const b of document.querySelectorAll('[data-mode]'))b.addEventListener('click',()=>changeMode(b.dataset.mode));
 change('levelSelect',changeLevel);change('precisionSelect',v=>changeRes(Number(v)));
@@ -412,9 +447,10 @@ press('ohmZeroBtn',()=>{if(state.setup?.fn==='ohm'&&!state.setup.power&&state.se
 press('moveBtn',()=>setView('move'));press('orbitBtn',()=>setView('orbit'));press('frontBtn',()=>view?.front());press('zoomOut',()=>view?.changeZoom(1/1.2));press('zoomIn',()=>view?.changeZoom(1.2));press('scaleToggleBtn',toggleScale);press('scaleZoomBtn',toggleScaleZoom);
 press('nextBtn',()=>newQuestion(true));$('answerForm').addEventListener('submit',checkAnswer);
 press('helpBtn',help);press('lessonBtn',lesson);press('closeDialog',closeHelp);$('helpDialog').addEventListener('click',e=>{if(e.target===$('helpDialog'))closeHelp();});
-press('fullscreenBtn',fullscreen);document.addEventListener('fullscreenchange',syncFullscreen);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&fallbackFull&&!$('menuDialog').open&&!$('helpDialog').open){fallbackFull=false;syncFullscreen();}});
+press('fullscreenBtn',fullscreen);document.addEventListener('fullscreenchange',syncFullscreen);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&fallbackFull&&!$('menuDialog').open&&!$('helpDialog').open&&!$('valueDialog').open){fallbackFull=false;syncFullscreen();}});
 $('scene').addEventListener('keydown',e=>{if(learn()&&!electrical()&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();const d=['ArrowRight','ArrowUp'].includes(e.key)?1:-1;if(runout())changeAngle(state.angle+d*5);else setValue(state.value+d*state.res*(e.shiftKey?10:1));}});
 new ResizeObserver(()=>{if(electrical()&&state.scenario&&!$('scalePanel').hidden)updateCircuit();}).observe($('meterCircuit'));
+const overflowObserver=new ResizeObserver(syncScaleOverflow);overflowObserver.observe($('scaleScroll'));overflowObserver.observe($('scaleCanvas'));
 
 learningSetup();configure(false);
 try{

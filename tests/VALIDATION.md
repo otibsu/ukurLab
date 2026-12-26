@@ -11,3 +11,10 @@ Konstruksi geometri Three.js berhasil pada semua 10 konfigurasi (8 mekanik, 2 me
 Alur pemilihan alat, resolusi, kontak benda, menu hamburger, referensi nol, runout, perubahan mode, pemeriksaan jawaban, pergantian meter, kalibrasi Ω, blokir catu, kontinuitas, OL, validasi wiring, skala tampil/sembunyi, dan panduan lulus pengujian logika dengan DOM tiruan.
 
 Seluruh ID kontrol dan sintaks modul diperiksa. Executable browser Chromium tidak tersedia di lingkungan pengembangan ini, sehingga rendering WebGL dan uji visual responsif lintas perangkat secara langsung belum dapat diklaim. Uji ulang di browser desktop dan HP setelah GitHub Pages aktif.
+
+# Validasi v2.1.0
+
+- Sepuluh kelompok tes otomatis perhitungan dan pembangkitan soal tetap lulus tanpa mengubah mesin pengukuran.
+- Pengujian UI menggunakan DOM tiruan dan Canvas: pergantian lima alat, menu dan status buka/tutup, input langsung (nilai valid, ketelitian tidak sesuai, di luar kapasitas, di bawah ukuran benda), zoom/tampil/sembunyi skala, reset zoom saat pergantian alat, penyembunyian pembacaan pada latihan, kontrol runout, kalibrasi analog Ω, kontinuitas digital, fallback saat WebGL tidak tersedia.
+- Logo dan favicon dibuat dari geometri vektor asli; thumbnail dan fallback menggunakan render geometri simulator. Fallback merupakan ilustrasi statis.
+- Uji visual responsif dan WebGL langsung pada desktop/HP belum dilakukan karena executable Chromium lokal tidak tersedia.

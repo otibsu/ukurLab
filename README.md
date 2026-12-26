@@ -1,14 +1,23 @@
-# UkurLab 3D v2.0.0 — ruang praktik alat ukur
+# UkurLab 3D v2.1.0 — ruang praktik alat ukur
 
 Simulator pendidikan untuk siswa SMK (TKR/TKRO, TP/TPm, TEI), dengan antarmuka bahasa Indonesia, Three.js, pembesaran skala, dan pembelajaran dari dasar sampai studi kasus kerja.
 
-## Memasang update dari v1.0.0 (ZIP patch)
+## Memasang update dari v2.0.0 (ZIP patch)
 
-1. Ekstrak ZIP patch. Salin **isi di dalam folder UkurLab-3D** ke root repository GitHub yang sudah berisi v1.0.0.
-2. Ganti file lama dengan nama sama, tambahkan file baru, dan pertahankan `vendor/`, `assets/`, `.nojekyll` serta file lain yang tidak ikut patch. Jangan hapus proyek lama.
+1. Ekstrak ZIP patch. Salin **isi di dalam folder UkurLab-3D** ke root repository GitHub yang sudah berisi v2.0.0.
+2. Ganti file lama dengan nama sama, tambahkan file baru, dan pertahankan `vendor/`, folder aset serta file lain yang tidak ikut patch. Jangan hapus proyek lama.
 3. Commit/push ke branch GitHub Pages yang sama. Tunggu deployment, lalu refresh halaman; gunakan Ctrl+F5 jika browser memuat cache lama.
-4. Jika belum memiliki versi 1.0.0, ekstrak sumber lengkap versi 1 dahulu, lalu timpa dengan patch ini.
-5. Tidak ada migrasi database, API key, npm install, atau build. Statistik lama `ukurlab.stats.v1` dibaca dan dipertahankan; statistik per alat dan level ditambahkan dengan kunci `ukurlab.stats.v2`.
+4. Jika masih memakai v1.0.0, terapkan patch v2.0.0 terlebih dahulu.
+5. Tidak ada migrasi database, API key, npm install, atau build. Statistik lokal tetap tersimpan dengan kunci `ukurlab.stats.v2`.
+
+## Penyempurnaan v2.1.0
+
+- Identitas visual bertema jangka sorong dengan favicon ICO, PNG, dan Apple Touch Icon.
+- Header ringkas, pilihan alat bergambar render model asli, menu samping berisi pengaturan, dan kontrol layar penuh.
+- Layout mengikuti orientasi alat: alat memanjang memakai ruang horizontal, alat tegak menggunakan dua kolom pada desktop. Pada HP, panel tersusun vertikal.
+- Ketuk angka hasil ukur dalam mode Belajar untuk memasukkan nilai tepat sesuai resolusi dan rentang (kecuali runout atau alat listrik). Pada mode Latihan, hasil mekanik tidak ditampilkan.
+- Skala bisa diperbesar dan digeser. Gulir halaman tetap tersedia; Ctrl/Meta + gulir atau tombol +/− mengubah zoom 3D. Pada layar sentuh, geser horizontal dial saat mengatur plunger.
+- Jika WebGL gagal, gambar statis alat ditampilkan dengan keterangan; pembacaan aktual tetap mengikuti diagram skala dan pengaturan. Render statis bukan pembacaan aktif.
 
 Untuk menjalankan lokal setelah patch, gunakan `python3 -m http.server 8080` atau Live Server dari root, lalu buka `http://localhost:8080`. Browser memerlukan WebGL 2 untuk model 3D; diagram skala dan latihan tetap tersedia jika WebGL tidak didukung. Jangan buka dengan `file://`.
 

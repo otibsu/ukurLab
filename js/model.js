@@ -234,8 +234,16 @@ export class InstrumentView {
     this.scene=new THREE.Scene();
     this.renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'});this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));this.renderer.setClearColor(0x000000,0);this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.14;
     this.host.appendChild(this.renderer.domElement);this.renderer.domElement.setAttribute('aria-hidden','true');
-    this.renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();document.getElementById('webglMessage')?.removeAttribute('hidden');});
-    this.renderer.domElement.addEventListener('webglcontextrestored',()=>{document.getElementById('webglMessage')?.setAttribute('hidden','');this.render();});
+    this.renderer.domElement.addEventListener('webglcontextlost',e=>{
+      e.preventDefault();this.renderer.domElement.hidden=true;
+      const fallback=document.getElementById('sceneFallback');
+      if(fallback){fallback.src='assets/preview/'+this.tool+'.webp';fallback.hidden=false;}
+      document.getElementById('webglMessage')?.removeAttribute('hidden');
+    });
+    this.renderer.domElement.addEventListener('webglcontextrestored',()=>{
+      this.renderer.domElement.hidden=false;document.getElementById('sceneFallback')?.setAttribute('hidden','');
+      document.getElementById('webglMessage')?.setAttribute('hidden','');this.resize();
+    });
     this.camera=new THREE.OrthographicCamera(-100,100,60,-60,.1,1500);
     this.environment=makeEnvironment(this.renderer);this.scene.environment=this.environment.texture;this.scene.environmentIntensity=.85;
     this.scene.add(new THREE.HemisphereLight(0xdaefff,0x688087,2.1));
@@ -292,10 +300,10 @@ export class InstrumentView {
       if(this.pointers.size===2){const [a,b]=this.pointers.values();const dist=Math.hypot(a.x-b.x,a.y-b.y);if(this.lastDistance>0)this.changeZoom(dist/this.lastDistance);this.lastDistance=dist;return;}
       if(this.pinched)return;
       if(this.mode==='orbit'){this.azimuth-=dx*.009;this.elevation=THREE.MathUtils.clamp(this.elevation+dy*.008,-1.15,1.15);this.render();}
-      else if(this.mode==='move'){const delta=this.tool==='dial'?-dy*this.viewWidth/Math.max(h.clientWidth,1)*1000:dx*this.viewWidth/Math.max(h.clientWidth,1)*1000;this.dragStartValue+=delta;this.onDrag(this.dragStartValue);}
+      else if(this.mode==='move'){const axis=this.tool==='dial'&&e.pointerType==='mouse'?-dy:dx;const delta=axis*this.viewWidth/Math.max(h.clientWidth,1)*1000;this.dragStartValue+=delta;this.onDrag(this.dragStartValue);}
     });
     const end=e=>{this.pointers.delete(e.pointerId);if(!this.pointers.size){this.pinched=false;h.classList.remove('dragging');}};
     h.addEventListener('pointerup',end);h.addEventListener('pointercancel',end);h.addEventListener('lostpointercapture',end);
-    h.addEventListener('wheel',e=>{e.preventDefault();this.changeZoom(e.deltaY<0?1.1:1/1.1);},{passive:false});
+    h.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();this.changeZoom(e.deltaY<0?1.1:1/1.1);},{passive:false});
   }
 }

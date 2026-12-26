@@ -3,19 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#132a32">
+  <meta name="theme-color" content="#14343d">
   <meta name="description" content="UkurLab 3D: laboratorium virtual alat ukur dari dasar sampai mahir.">
-  <link rel="icon" href="assets/icon.png" type="image/png">
-  <link rel="stylesheet" href="css/app.css">
+  <link rel="icon" href="assets/favicon.ico?v=2.1.0" sizes="any">
+  <link rel="icon" href="assets/favicon-32.png?v=2.1.0" type="image/png" sizes="32x32">
+  <link rel="icon" href="assets/favicon-16.png?v=2.1.0" type="image/png" sizes="16x16">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2.1.0">
+  <link rel="stylesheet" href="css/app.css?v=2.1.0">
   <title>UkurLab 3D — Laboratorium Alat Ukur</title>
 </head>
 <body>
   <header class="topbar">
-    <button class="menu-toggle" id="menuBtn" aria-label="Buka menu" aria-expanded="false"><span class="hamburger" aria-hidden="true"></span></button>
-    <div class="brand"><strong>UkurLab<span> 3D</span></strong><small>Laboratorium virtual</small></div>
-    <div class="header-instrument"><strong id="headerTool">Jangka sorong</strong><span id="headerMode">Belajar · Dasar</span></div>
+    <button class="menu-toggle" id="menuBtn" aria-label="Buka menu" aria-controls="menuDialog" aria-expanded="false" title="Menu"><span class="hamburger" aria-hidden="true"></span></button>
+    <div class="brand"><img class="brand-symbol" src="assets/logo-mark.png" alt="" width="40" height="40"><div class="brand-text"><strong>UkurLab<span> 3D</span></strong><small>Laboratorium alat ukur</small></div></div>
+    <button class="header-instrument" id="toolMenuBtn" aria-controls="menuDialog" aria-expanded="false" aria-label="Pilih alat ukur" title="Pilih alat ukur"><span class="header-tool-text"><strong id="headerTool">Jangka sorong</strong><small id="headerMode">Belajar · Dasar</small></span><span class="chevron" aria-hidden="true"></span></button>
     <div class="top-actions">
-      <button class="top-button" id="scaleToggleBtn" aria-pressed="true" title="Tampilkan atau sembunyikan pembesaran skala"><span class="scale-icon" aria-hidden="true"></span><span class="top-text">Skala</span></button>
+      <button class="top-button" id="scaleToggleBtn" aria-pressed="true" aria-label="Tampilkan atau sembunyikan pembesaran skala" title="Tampilkan atau sembunyikan pembesaran skala"><span class="scale-icon" aria-hidden="true"></span><span class="top-text">Skala</span></button>
       <button class="top-button" id="fullscreenBtn" aria-pressed="false" title="Layar penuh" aria-label="Layar penuh"><span class="fullscreen-icon" aria-hidden="true"></span><span class="top-text" id="fullscreenLabel">Layar penuh</span></button>
     </div>
   </header>
@@ -24,16 +27,17 @@
     <div class="workspace" id="workspace" data-orientation="wide">
       <section class="instrument-panel">
         <div class="instrument-top">
-          <div><h1 id="stageTitle">Jangka sorong</h1><p id="stageSubtitle">0–150 mm · Resolusi 0,05 mm</p></div>
-          <div class="reading-chip" id="stageReading"><span id="readingLabel">Bukaan</span><strong id="stageValue">24,35 <small>mm</small></strong></div>
+          <div class="instrument-info"><div class="instrument-heading"><h1 id="stageTitle">Jangka sorong</h1><button class="mode-chip" id="stageModeBtn" aria-controls="menuDialog" aria-expanded="false" aria-label="Ubah mode dan tingkatan" title="Ubah mode dan tingkatan"><span id="stageModeLabel">Belajar · Dasar</span><span class="chevron" aria-hidden="true"></span></button></div><p id="stageSubtitle">0–150 mm · Resolusi 0,05 mm</p></div>
+          <div class="reading-chip" id="stageReading"><span id="readingLabel">Bukaan</span><button id="stageValueBtn" class="reading-value" aria-label="Atur nilai ukur secara tepat" title="Atur nilai ukur secara tepat"><strong id="stageValue">24,35 <small>mm</small></strong><span class="value-edit" aria-hidden="true">Atur</span></button></div>
         </div>
         <div id="scene" class="scene" tabindex="0" aria-label="Model alat ukur tiga dimensi">
-          <div id="webglMessage" class="scene-message" hidden>Model 3D tidak tersedia. Skala dan kontrol tetap berfungsi.</div>
-          <div id="loadingScene" class="scene-message">Memuat model 3D…</div>
+          <img id="sceneFallback" class="scene-fallback" alt="Ilustrasi alat ukur; bukan pembacaan aktif" hidden>
+          <div id="webglMessage" class="scene-message fallback-message" hidden>Pratinjau alat · Model 3D tidak tersedia. Skala dan kontrol tetap aktif.</div>
+          <div id="loadingScene" class="scene-message" role="status"><span class="loading-dot" aria-hidden="true"></span>Memuat alat ukur…</div>
           <div class="scene-bottom-label" id="stageHint">Geser model untuk menggerakkan rahang.</div>
         </div>
         <div class="viewbar" role="group" aria-label="Kontrol kamera">
-          <div class="view-group"><button id="moveBtn" class="view-btn active" aria-pressed="true">Atur alat</button><button id="orbitBtn" class="view-btn" aria-pressed="false">Putar 3D</button><button id="frontBtn" class="view-btn">Tampak depan</button></div>
+          <div class="view-group view-modes"><button id="moveBtn" class="view-btn active" aria-pressed="true">Atur alat</button><button id="orbitBtn" class="view-btn" aria-pressed="false">Putar 3D</button><button id="frontBtn" class="view-btn" title="Kembalikan sudut dan zoom">Tampak depan</button></div>
           <div class="view-group"><button id="zoomOut" class="square" aria-label="Perkecil model">−</button><button id="zoomIn" class="square" aria-label="Perbesar model">+</button></div>
         </div>
         <div id="mechanicalControls" class="control-dock">
@@ -62,12 +66,12 @@
       <section class="scale-panel" id="scalePanel">
         <div class="panel-head"><div><h2>Pembesaran skala</h2><p id="scaleSubtitle">Utama dan nonius</p></div><button id="scaleZoomBtn" class="light-button" aria-pressed="false">Perbesar</button></div>
         <div id="scaleScroll" class="scale-scroll" tabindex="0" aria-label="Skala ukur; geser ke samping jika diperlukan"><canvas id="scaleCanvas" role="img" aria-label="Skala alat ukur"></canvas></div>
-        <div class="scale-foot" id="scaleFoot">Garis hijau menandai pembacaan dalam mode belajar.</div>
+        <div class="scale-footer"><p class="scale-foot" id="scaleFoot">Garis hijau menandai pembacaan dalam mode belajar.</p><span id="scaleOverflow" class="scale-overflow" hidden>Geser skala ↔</span></div>
         <div class="meter-circuit" id="meterCircuit" hidden><canvas id="circuitCanvas" role="img" aria-label="Skema rangkaian virtual"></canvas></div>
       </section>
-    </div>
 
-    <section class="lesson-strip" id="learnPanel">
+      <div class="study-panel" id="studyPanel">
+        <section class="lesson-strip" id="learnPanel">
       <div><h2>Cara membaca</h2><p id="formula" class="formula"></p></div>
       <button class="light-button" id="lessonBtn">Panduan alat</button>
       <div class="reading-steps" id="readingSteps"></div>
@@ -81,18 +85,20 @@
       </form>
       <p id="feedback" class="feedback" aria-live="polite" hidden></p>
     </section>
+      </div>
+    </div>
   </main>
   <dialog id="menuDialog" class="drawer" aria-labelledby="menuTitle">
-    <div class="drawer-head"><div><h2 id="menuTitle">UkurLab 3D</h2><p>Pilih ruang praktik</p></div><button id="closeMenu" class="close" aria-label="Tutup menu">×</button></div>
+    <div class="drawer-head"><div class="drawer-brand"><img src="assets/logo-mark.png" width="42" height="42" alt=""><div><h2 id="menuTitle">UkurLab <span>3D</span></h2><p>Ruang praktik</p></div></div><button id="closeMenu" class="close" aria-label="Tutup menu">×</button></div>
     <div class="drawer-body">
-      <section class="drawer-section"><h3>Alat ukur</h3><div class="tool-list">
-        <button data-tool="caliper" class="tool active" aria-pressed="true"><span class="tool-mark">JS</span><span><strong>Jangka sorong</strong><small>0–150 mm</small></span></button>
-        <button data-tool="micrometer" class="tool" aria-pressed="false"><span class="tool-mark">MS</span><span><strong>Mikrometer sekrup</strong><small>0–25 mm</small></span></button>
-        <button data-tool="dial" class="tool" aria-pressed="false"><span class="tool-mark">DI</span><span><strong>Dial indikator</strong><small>Runout dan simpangan</small></span></button>
-        <button data-tool="analog" class="tool" aria-pressed="false"><span class="tool-mark">AV</span><span><strong>AVO meter analog</strong><small>V, mA, Ω</small></span></button>
-        <button data-tool="digital" class="tool" aria-pressed="false"><span class="tool-mark">DM</span><span><strong>Multimeter digital</strong><small>V, mA, Ω, kontinuitas</small></span></button>
+      <section id="toolSection" class="drawer-section"><h3>Alat ukur</h3><div class="tool-list">
+        <button data-tool="caliper" class="tool active" aria-pressed="true"><span class="tool-mark"><img src="assets/tools/caliper.png" width="56" height="42" alt="" loading="lazy"></span><span><strong>Jangka sorong</strong><small>0–150 mm</small></span></button>
+        <button data-tool="micrometer" class="tool" aria-pressed="false"><span class="tool-mark"><img src="assets/tools/micrometer.png" width="56" height="42" alt="" loading="lazy"></span><span><strong>Mikrometer sekrup</strong><small>0–25 mm</small></span></button>
+        <button data-tool="dial" class="tool" aria-pressed="false"><span class="tool-mark"><img src="assets/tools/dial.png" width="56" height="42" alt="" loading="lazy"></span><span><strong>Dial indikator</strong><small>Runout dan simpangan</small></span></button>
+        <button data-tool="analog" class="tool" aria-pressed="false"><span class="tool-mark"><img src="assets/tools/analog.png" width="56" height="42" alt="" loading="lazy"></span><span><strong>AVO meter analog</strong><small>V, mA, Ω</small></span></button>
+        <button data-tool="digital" class="tool" aria-pressed="false"><span class="tool-mark"><img src="assets/tools/digital.png" width="56" height="42" alt="" loading="lazy"></span><span><strong>Multimeter digital</strong><small>V, mA, Ω, kontinuitas</small></span></button>
       </div></section>
-      <section class="drawer-section"><h3>Mode pembelajaran</h3><div class="seg"><button data-mode="learn" class="active" aria-pressed="true">Belajar</button><button data-mode="quiz" aria-pressed="false">Latihan</button></div>
+      <section id="modeSection" class="drawer-section"><h3>Mode pembelajaran</h3><div class="seg"><button data-mode="learn" class="active" aria-pressed="true">Belajar</button><button data-mode="quiz" aria-pressed="false">Latihan</button></div>
       <label for="levelSelect">Tingkat kompetensi</label><select id="levelSelect"><option value="basic">Dasar — kenali dan baca skala</option><option value="intermediate">Terampil — praktik pengukuran</option><option value="advanced">Mahir — inspeksi dunia kerja</option></select></section>
       <section class="drawer-section" id="mechanicalSettings">
         <h3>Pengaturan alat</h3>
@@ -111,11 +117,16 @@
         <button class="light-button" id="ohmZeroBtn" hidden>Kalibrasi 0 Ω (probe singkat)</button>
         <p>Probe hitam selalu di COM. Semua rangkaian adalah simulasi tegangan rendah, bukan panduan kerja pada listrik jaringan.</p>
       </section>
-      <section class="drawer-section last"><button class="primary-button full" id="applyBtn">Kembali ke simulator</button><button class="light-button full" id="helpBtn">Panduan penggunaan</button><p class="version">Versi 2.0 · Progres latihan tersimpan pada perangkat</p></section>
+      <p class="version">Versi 2.1 · Progres latihan tersimpan pada perangkat</p>
     </div>
+    <div class="drawer-footer"><button class="light-button" id="helpBtn">Panduan</button><button class="primary-button" id="applyBtn">Kembali ke simulator</button></div>
   </dialog>
   <dialog id="helpDialog" class="help-dialog" aria-labelledby="dialogTitle"><div class="modal-head"><h2 id="dialogTitle">Panduan</h2><button id="closeDialog" class="close" aria-label="Tutup panduan">×</button></div><div id="dialogContent" class="modal-body"></div></dialog>
+  <dialog id="valueDialog" class="help-dialog value-dialog" aria-labelledby="valueTitle">
+    <div class="modal-head"><h2 id="valueTitle">Atur nilai ukur</h2><button id="closeValue" class="close" aria-label="Tutup pengaturan nilai">×</button></div>
+    <form id="valueForm" class="modal-body"><label for="exactValue">Nilai bukaan / pembacaan</label><div class="answer-box"><input id="exactValue" type="text" inputmode="decimal" autocomplete="off" required><strong>mm</strong></div><p id="exactRange"></p><p class="value-error" id="exactError" role="alert" hidden></p><div class="value-actions"><button type="button" class="light-button" id="cancelValue">Batal</button><button type="submit" class="primary-button">Terapkan</button></div></form>
+  </dialog>
   <div class="toast" id="toast" role="status" hidden></div>
-  <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/app.js?v=2.1.0"></script>
 </body>
 </html>
